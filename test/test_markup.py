@@ -269,7 +269,8 @@ def test_hostile_input_is_cleaned_in_linear_time(unit):
               "<a" + " " * SIZE + unit, "<a" + "a" * SIZE + unit,
               # one long "<...>" that is not quite a tag
               "<a" + run + " =>", "<a" + run + '""x>', "</a" + run + "=>",
-              "<?a" + run + ">", "<!--" + run, "<!--" + run + "-->"]
+              "<?a" + run + ">", "<!--" + run, "<!--" + run + "-->",
+              "<![CDATA[" + run, "<![CDATA[" + run + "]]>", "<!--<![CDATA[" * (SIZE // 13)]
     for text in shapes:
         started = time.perf_counter()
         strip_markup(text)
@@ -279,3 +280,42 @@ def test_hostile_input_is_cleaned_in_linear_time(unit):
     list(strip_markup_stream([run] * 4))
     list(strip_markup_stream([unit] * 5000))
     assert time.perf_counter() - started < 10
+
+
+@pytest.mark.parametrize("text", [
+    "<!-- a <b> -->one",
+    "<!-- if x<y -->one",
+    "&lt;!-- a <b> --&gt;one",
+    "<![CDATA[hidden > words]]>one",
+    "<![CDATA[<b> and [x] > y]]>one",
+    "&lt;![CDATA[hidden > words]]&gt;one",
+    "<!-- <![CDATA[ -->one",
+])
+def test_comments_and_cdata_are_removed_through_their_own_end(text):
+    assert words(strip_markup(text)) == "one"
+    for cut in range(len(text) + 1):
+        pieces = [text[:cut], text[cut:]]
+        assert words("".join(strip_markup_stream(pieces))) == "one", pieces
+
+
+def test_an_unfinished_comment_does_not_hide_a_later_section():
+    assert words(strip_markup("a <!-- b <![CDATA[c]]> d")) == "a < !-- b d"
+
+
+@pytest.mark.parametrize("text", [
+    '&lt;sub alias=&quot;I &amp;lt;3 NY&quot;&gt;one&lt;/sub&gt;',
+    '&lt;sub alias="I &amp;lt;3 NY"&gt;one&lt;/sub&gt;',
+    '&amp;lt;sub alias=&amp;quot;5&amp;amp;quot; pipe&amp;quot;&amp;gt;one',
+])
+def test_an_encoded_tag_with_an_entity_in_a_value_is_removed(text):
+    assert words(strip_markup(text)) == "one"
+    for cut in range(len(text) + 1):
+        pieces = [text[:cut], text[cut:]]
+        assert words("".join(strip_markup_stream(pieces))) == "one", pieces
+
+
+def test_a_stream_never_holds_more_than_the_character_limit_and_one_piece():
+    pulled = []
+    stream = strip_markup_stream(_endless("a" * 499 + "<", "a" * 499 + "<", pulled))
+    next(stream)
+    assert len(pulled) <= 1

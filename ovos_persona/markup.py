@@ -22,8 +22,9 @@ _ATTRIBUTE = r"[a-z_:][\w:.-]*"  # an attribute's name
 # a quoted value, or an unquoted one written tight: "a = b" is not an attribute
 _QUOTED = r"""\s*=\s*(?:"[^<"]*"|'[^<']*')"""
 _VALUE = rf"""(?:{_QUOTED}|=[^\s"'=<>`]+)"""
-# a comment may hold ">" and quotes, which a tag below may not
-_COMMENT = re.compile(r"<!--[^<]*?-->")
+# a comment or a CDATA section may hold ">", "<" and quotes, which a tag below
+# may not: each ends only at its own terminator
+_SECTION = re.compile(r"<!(?:--|\[CDATA\[)", _FLAGS)
 # "<...>" with no other "<" inside; a quoted value may hold ">"
 _TAG = re.compile(r"""<(?=[a-z!?]|/[a-z])[^<>"']*(?:(?:"[^<"]*"|'[^<']*')[^<>"']*)*>""", _FLAGS)
 # Which of those are markup, to be removed: a comment or declaration, a closing
@@ -37,6 +38,7 @@ _MARKUP = re.compile(
     rf"|{_NAME}(?:\s+{_ATTRIBUTE}{_VALUE})*\s*/?"
     rf"|{_NAME}(?:\s+{_ATTRIBUTE}(?:{_VALUE})?)*\s*/)>", _FLAGS | re.DOTALL)
 # the beginning of such a tag, which a later piece of a stream may finish
+# (a comment or CDATA section is looked for by _open_section)
 _PARTIAL_TAG = re.compile(
     rf"""<(?:!--(?:[^<-]|-(?!->))*|[!?][^<>]*|/(?:{_NAME}\s*)?"""
     rf"""|(?:{_NAME}(?:\s+{_ATTRIBUTE}{_VALUE})*"""
@@ -53,6 +55,9 @@ _LOOSE_ENTITY = re.compile(r"&(?=#[0-9xX]|lt|LT|amp|AMP)")
 _BRACKET = re.compile(r"\[(?=[\[<])|\](?=[\]<])")
 _NUMERIC_ENTITY = re.compile(r"&#(?:[xX]0*([0-9A-Fa-f]{1,8})|0*([0-9]{1,8}));")
 _UNFINISHED_ENTITY = re.compile(r"&(?:#(?:[xX][0-9A-Fa-f]*|[0-9]*)|[A-Za-z][A-Za-z0-9]*)?")
+_ENTITY = re.compile(r"&(?:#[xX]?[0-9A-Fa-f]+|[A-Za-z][A-Za-z0-9]*);")
+# how many layers of entities are read one at a time, with tags removed between
+_ENTITY_LAYERS = 4
 
 # a stream waits for the end of a tag over this many characters and pieces
 _MAX_HELD_CHARS = 500
@@ -98,8 +103,37 @@ def _read_entities(text: str) -> str:
     return "".join(out)
 
 
+def _read_one_layer(text: str) -> str:
+    """``text`` with each entity written in it read once."""
+    def read(entity: re.Match) -> str:
+        stands_for = _read_entity(entity[0])
+        return entity[0] if stands_for is None else stands_for
+
+    return _ENTITY.sub(read, text)
+
+
+def _remove_sections(text: str) -> str:
+    """``text`` with each comment and CDATA section replaced by a space."""
+    out: list[str] = []
+    done = 0
+    never_ends: set[str] = set()  # so that no terminator is searched for twice
+    for start in _SECTION.finditer(text):
+        end = "-->" if start[0] == "<!--" else "]]>"
+        if start.start() < done or end in never_ends:
+            continue
+        found = text.find(end, start.end())
+        if found < 0:
+            never_ends.add(end)
+            continue
+        out.append(text[done:start.start()])
+        out.append(" ")
+        done = found + len(end)
+    out.append(text[done:])
+    return "".join(out)
+
+
 def _remove_tags(text: str) -> str:
-    text = _COMMENT.sub(" ", text)
+    text = _remove_sections(text)
     return _TAG.sub(lambda tag: " " if _MARKUP.fullmatch(tag[0]) else tag[0], text)
 
 
@@ -117,9 +151,15 @@ def strip_markup(text: str) -> str:
     """
     if not isinstance(text, str):
         return ""
-    # before decoding too: a quote or "<" written as an entity inside a value
-    # would otherwise break the tag that holds it
-    text = _remove_tags(_read_entities(_remove_tags(text)))
+    # one layer of entities at a time, tags removed before each: a quote or "<"
+    # written as an entity inside a value would break the tag once it is read
+    text = _remove_tags(text)
+    for _ in range(_ENTITY_LAYERS):
+        decoded = _read_one_layer(text)
+        if decoded == text:
+            break
+        text = _remove_tags(decoded)
+    text = _remove_tags(_read_entities(text))  # whatever is nested deeper
     text = _OPENER.sub("< ", text)
     if ">" in text:
         text = _DOUBLED_OPENER.sub("< ", text)
@@ -127,11 +167,26 @@ def strip_markup(text: str) -> str:
     return _BRACKET.sub(r"\g<0> ", text)
 
 
+def _open_section(text: str) -> bool:
+    """Whether ``text`` ends inside a comment or a CDATA section."""
+    tail = text[-_MAX_HELD_CHARS:]
+    for start in _SECTION.finditer(tail):
+        end = "-->" if start[0] == "<!--" else "]]>"
+        if tail.find(end, start.end()) < 0:
+            return True
+    return False
+
+
 def _is_unfinished(text: str) -> bool:
     """Whether ``text`` ends inside a tag or an entity."""
     text = text[-4 * _MAX_HELD_CHARS:]  # only the end matters
     # as written too: a quote written as an entity breaks the tag once read
-    for seen in (text, _read_entities(text)):
+    layers = [text]
+    for _ in range(_ENTITY_LAYERS):
+        layers.append(_read_one_layer(layers[-1]))
+    for seen in (*dict.fromkeys(layers), _read_entities(text)):
+        if _open_section(seen):
+            return True
         tag = seen.rfind("<")
         if tag >= 0 and len(seen) - tag <= _MAX_HELD_CHARS and _PARTIAL_TAG.fullmatch(seen, tag):
             return True
@@ -158,7 +213,8 @@ def strip_markup_stream(pieces: Iterable[str]) -> Iterator[str]:
     A piece that ends inside a tag or an entity waits for the next ones, so a tag
     cut between two pieces is removed whole. The wait is bounded; what is still
     unfinished then, or when the answer ends, is cleaned as it is and cannot open
-    a tag. Other pieces pass through one by one, as soon as they arrive.
+    a tag. Other pieces pass through one by one, as soon as they arrive. No more
+    than 500 characters are kept back, or a single longer piece until the next.
 
     Args:
         pieces: the answer, as a handler streams it. Anything that is not a
@@ -172,7 +228,9 @@ def strip_markup_stream(pieces: Iterable[str]) -> Iterator[str]:
         if not isinstance(piece, str) or not piece:
             continue
         held.append(piece)
-        if len(held) < _MAX_HELD_PIECES and _is_unfinished("".join(held)):
+        # one long piece may still wait for the end of its last tag
+        short = len(held) == 1 or sum(map(len, held)) <= _MAX_HELD_CHARS
+        if len(held) < _MAX_HELD_PIECES and short and _is_unfinished("".join(held)):
             continue
         yield from _release(held)
         held = []
