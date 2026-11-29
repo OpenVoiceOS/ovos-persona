@@ -27,6 +27,7 @@ from ovos_utils.xdg_utils import xdg_data_home
 from ovos_spec_tools import closest_lang, expand, read_resource_file, standardize_lang
 from ovos_workshop.app import OVOSAbstractApplication
 
+from ovos_persona.markup import strip_markup, strip_markup_stream
 from ovos_persona.memory import BasicShortTermMemory
 from ovos_persona.solvers import QuestionSolversService, get_utterance_handler_plugins
 
@@ -462,11 +463,24 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
             self.personas.pop(name)
 
     def query(self, utterance: str, persona_id: str, sess: Session = None) -> Iterable[str]:
+        """
+        Stream a persona's answer to ``utterance``, fit to be spoken.
+
+        Parameters:
+            utterance (str): the question.
+            persona_id (str): a registered persona name.
+            sess (Session): the session asking; the current one when omitted.
+
+        Returns:
+            Iterable[str]: the pieces of the answer with their markup removed
+            (see ``ovos_persona.markup``). ``Persona.stream`` returns them as
+            the handler wrote them.
+        """
         sess = sess or SessionManager.get()
         LOG.debug(f"Persona query ({sess.lang}): {persona_id} - \"{utterance}\"")
         persona: Persona = self.personas[persona_id]
         message_history = persona.get_messages(utterance, sess)
-        return persona.stream(message_history, sess)
+        return strip_markup_stream(persona.stream(message_history, sess))
 
     # Abstract methods
     def match_high(self, utterances: List[str], lang: Optional[str] = None,
@@ -753,13 +767,14 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
             if not self._active_sessions[sess.session_id]: # stopped
                 LOG.debug(f"Persona stopped: {persona_id}")
                 return
-            if ans:  # might be None
+            if ans.strip():  # a piece of nothing but markup comes out blank
                 self.speak(ans)
                 answers.append(ans.strip())
         self._active_sessions[sess.session_id] = False
         if answers:
             try:
-                self.personas[persona_id].remember(utt, " ".join(answers), sess)
+                # joined text is cleaned again, as in handle_oob_query
+                self.personas[persona_id].remember(utt, strip_markup(" ".join(answers)), sess)
             except Exception as e:
                 LOG.error(f"Persona {persona_id} could not record the exchange: {e!r}")
         else:
@@ -885,11 +900,13 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
                                          "response": None}))
             return
         sess = SessionManager.get(message)
-        answer = "".join(a for a in self.query(utt, persona_id, sess) if a) or None
+        # cleaned once more: joined without a space, two clean pieces can make
+        # markup ("[" and "[")
+        answer = strip_markup("".join(self.query(utt, persona_id, sess)))
         self.bus.emit(message.reply("ovos.persona.answer",
                                     {"persona_id": persona_id,
                                      "utterance": utt,
-                                     "response": answer}))
+                                     "response": answer if answer.strip() else None}))
 
     def handle_persona_list_request(self, message: Message):
         """

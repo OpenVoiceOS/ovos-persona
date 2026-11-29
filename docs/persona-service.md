@@ -95,6 +95,20 @@ Per-session streaming state is tracked in `self._active_sessions`.
 
 ---
 
+## Markup in Answers
+
+An answer is text from a language model, a web page or another handler. `PersonaService.query()` removes its markup (`ovos_persona.markup`) before the service speaks it, sends it as `ovos.persona.answer` or records it in memory:
+
+- tags are replaced by a space, also tags written as entities (`&lt;break/&gt;`) and tags cut between two pieces of a stream. A tag is a comment or declaration, a closing or self-closing tag, a single word in angle brackets, or a name followed only by attributes with values (`time="1s"`, or `time=1s` without spaces)
+- entities are decoded (`&amp;` becomes `&`)
+- a space goes into `[[` and `]]`, which a speech engine reads as raw phonemes, and after any other `<` that could open a tag (`a<b and c>d` becomes `a< b and c>d`)
+
+Other writing is unchanged, including comparisons such as `a < b`. A piece that ends inside a tag or an entity waits for the next one, for at most 16 pieces or 500 characters.
+
+`Persona.stream()`, `Persona.chat()` and `QuestionSolversService` return what the handler wrote. Code that speaks their output can call `strip_markup()` or `strip_markup_stream()`; code that joins the pieces of a stream cleans the result once more.
+
+---
+
 ## Memory Integration
 
 `handle_persona_query` records the exchange it handled. When the answer is complete, it calls `Persona.remember(utterance, answer, sess)` on the persona that answered. This is one `update_history` call with the user message and the assistant message, keyed by the `session_id` of the query message. The answer is the spoken sentences joined with a space.
