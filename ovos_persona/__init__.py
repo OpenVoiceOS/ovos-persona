@@ -900,9 +900,10 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
                                          "response": None}))
             return
         sess = SessionManager.get(message)
-        # cleaned once more: joined without a space, two clean pieces can make
-        # markup ("[" and "[")
-        answer = strip_markup("".join(self.query(utt, persona_id, sess)))
+        # query() yields the answer a sentence at a time, without the space
+        # between them: joined with one, or "potatoes.Fry" reaches the asker.
+        # Cleaned once more: two clean pieces can make markup together
+        answer = strip_markup(" ".join(s.strip() for s in self.query(utt, persona_id, sess) if s and s.strip()))
         self.bus.emit(message.reply("ovos.persona.answer",
                                     {"persona_id": persona_id,
                                      "utterance": utt,
