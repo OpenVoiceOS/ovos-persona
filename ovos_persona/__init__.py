@@ -219,6 +219,10 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
         # outside the pipeline; registered directly on the bus, not as intents)
         self.bus.on("ovos.persona.query", self.handle_oob_query)
         self.bus.on("ovos.persona.list", self.handle_persona_list_request)
+        # personas added and removed while running, by another part of the
+        # device (e.g. one lent by another device) - kept in memory only
+        self.bus.on("ovos.persona.register", self.handle_register_request)
+        self.bus.on("ovos.persona.deregister", self.handle_deregister_request)
         self.load_intent_files()
         self._active_sessions = {}
 
@@ -928,6 +932,54 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
         self.bus.emit(message.reply("ovos.persona.list.response",
                                     {"pipeline_id": self.skill_id,
                                      "personas": personas}))
+
+    def handle_register_request(self, message: Message):
+        """
+        Register, or update, a persona while running: ``ovos.persona.register``
+        with ``{persona_id, persona}``, ``persona`` being a persona definition as
+        in a persona JSON file. Answered on ``ovos.persona.register.response``
+        with ``{persona_id, registered}`` (and ``error`` when it was not).
+
+        Kept in memory only: a persona that should survive a restart belongs in
+        the personas folder. A blacklisted ``persona_id`` is refused, as when
+        loading.
+        """
+        persona_id = str(message.data.get("persona_id") or "").strip()
+        persona = message.data.get("persona")
+        error = None
+        if not persona_id or not isinstance(persona, dict):
+            error = "persona_id and persona are needed"
+        elif persona_id in self.blacklist:
+            error = "persona_id is blacklisted"
+        else:
+            try:
+                self.register_persona(persona_id, dict(persona, name=persona_id))
+                LOG.info(f"Registered persona: {persona_id}")
+            except Exception as e:  # a missing plugin, a bad definition
+                LOG.error(f"Failed to register '{persona_id}': {e}")
+                error = str(e)
+        data = {"persona_id": persona_id, "registered": error is None}
+        if error:
+            data["error"] = error
+        self.bus.emit(message.reply("ovos.persona.register.response", data))
+
+    def handle_deregister_request(self, message: Message):
+        """
+        Remove a persona while running: ``ovos.persona.deregister`` with
+        ``{persona_id}``, answered on ``ovos.persona.deregister.response`` with
+        ``{persona_id, deregistered}``.
+
+        Only the persona with exactly that name (ignoring case) is removed: over
+        the bus a near match is never good enough to delete. Sessions that have
+        it active keep their ``persona_id``; it simply no longer answers.
+        """
+        persona_id = str(message.data.get("persona_id") or "").strip()
+        name = next((n for n in self.personas if n.casefold() == persona_id.casefold()), None)
+        if name is not None:
+            self.personas.pop(name)
+            LOG.info(f"Deregistered persona: {name}")
+        self.bus.emit(message.reply("ovos.persona.deregister.response",
+                                    {"persona_id": persona_id, "deregistered": name is not None}))
 
 
 if __name__ == "__main__":
