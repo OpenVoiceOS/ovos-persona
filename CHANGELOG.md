@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.9.1a1](https://github.com/OpenVoiceOS/ovos-persona/tree/0.9.1a1) (2026-12-05)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.9.0a36...0.9.1a1)
+
+**Merged pull requests:**
+
+- fix: a persona answers in the language of the utterance, not the session language [\#259](https://github.com/OpenVoiceOS/ovos-persona/pull/259) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+- fix: say the persona error in Italian, Basque and Hindi [\#256](https://github.com/OpenVoiceOS/ovos-persona/pull/256) ([goldyfruit](https://github.com/goldyfruit))
+- fix: keep markup in a persona's answers away from the speech engine [\#255](https://github.com/OpenVoiceOS/ovos-persona/pull/255) ([goldyfruit](https://github.com/goldyfruit))
+- fix: pick up a memory plugin installed after the persona loaded [\#227](https://github.com/OpenVoiceOS/ovos-persona/pull/227) ([goldyfruit](https://github.com/goldyfruit))
+
 ## [0.9.0a36](https://github.com/OpenVoiceOS/ovos-persona/tree/0.9.0a36) (2026-11-03)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.9.0a35...0.9.0a36)
@@ -312,7 +323,7 @@
 
 ## [0.7.5a1](https://github.com/OpenVoiceOS/ovos-persona/tree/0.7.5a1) (2026-06-05)
 
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.7.4a4...0.7.5a1)
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.7.4a5...0.7.5a1)
 
 **Merged pull requests:**
 
@@ -320,13 +331,13 @@
 - fix\(i18n\): normalize locale folders to canonical BCP-47 [\#158](https://github.com/OpenVoiceOS/ovos-persona/pull/158) ([JarbasAl](https://github.com/JarbasAl))
 - Change 'persona' to 'system\_prompt' in README [\#157](https://github.com/OpenVoiceOS/ovos-persona/pull/157) ([denics](https://github.com/denics))
 
-## [0.7.4a4](https://github.com/OpenVoiceOS/ovos-persona/tree/0.7.4a4) (2026-03-29)
-
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.7.4a5...0.7.4a4)
-
 ## [0.7.4a5](https://github.com/OpenVoiceOS/ovos-persona/tree/0.7.4a5) (2026-03-29)
 
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.7.4a3...0.7.4a5)
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.7.4a4...0.7.4a5)
+
+## [0.7.4a4](https://github.com/OpenVoiceOS/ovos-persona/tree/0.7.4a4) (2026-03-29)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.7.4a3...0.7.4a4)
 
 ## [0.7.4a3](https://github.com/OpenVoiceOS/ovos-persona/tree/0.7.4a3) (2026-03-29)
 
@@ -346,11 +357,6 @@
 ## [0.7.4a1](https://github.com/OpenVoiceOS/ovos-persona/tree/0.7.4a1) (2026-03-24)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.7.3a1...0.7.4a1)
-
-**Merged pull requests:**
-
-- fix: rename bare lang code locale directories [\#149](https://github.com/OpenVoiceOS/ovos-persona/pull/149) ([ovos-localize[bot]](https://github.com/apps/ovos-localize))
-- Add missing French persona vocab [\#148](https://github.com/OpenVoiceOS/ovos-persona/pull/148) ([goldyfruit](https://github.com/goldyfruit))
 
 ## [0.7.3a1](https://github.com/OpenVoiceOS/ovos-persona/tree/0.7.3a1) (2026-03-06)
 

@@ -80,15 +80,15 @@ Build the message list to send to the solver:
 - **With memory**: calls `memory.build_conversation_context(utterance, sess.session_id)` — prepends system prompt and prior history
 - **Without memory**: returns `[AgentMessage(MessageRole.USER, utterance)]`
 
-### `chat(messages, sess) → str`
+### `chat(messages, sess, lang=None) → str`
 
 Single-shot completion. Returns the full response as a string. Used by `PersonaProtocol` (HiveMind integration).
 
-### `stream(messages, sess) → Iterable[str]`
+### `stream(messages, sess, lang=None) → Iterable[str]`
 
 Streaming completion. Yields response sentences as they are produced. Used by `PersonaService.handle_persona_query()` to speak answers incrementally.
 
-Both methods delegate to `QuestionSolversService`, passing `sess.lang` and `sess.system_unit`.
+Both methods delegate to `QuestionSolversService`, passing `lang` and `sess.system_unit`. `lang` is the language of the utterance. When it is omitted, the methods use `sess.lang`.
 
 ---
 
