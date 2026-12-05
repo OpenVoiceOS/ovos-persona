@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.9.3a1](https://github.com/OpenVoiceOS/ovos-persona/tree/0.9.3a1) (2026-12-05)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.9.2a1...0.9.3a1)
+
+**Merged pull requests:**
+
+- fix: persona registration over the bus follows the persona spec [\#262](https://github.com/OpenVoiceOS/ovos-persona/pull/262) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.9.2a1](https://github.com/OpenVoiceOS/ovos-persona/tree/0.9.2a1) (2026-12-05)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.9.1a1...0.9.2a1)
@@ -355,10 +363,6 @@
 ## [0.7.4a2](https://github.com/OpenVoiceOS/ovos-persona/tree/0.7.4a2) (2026-03-29)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.7.4a1...0.7.4a2)
-
-**Merged pull requests:**
-
-- translate\(it-IT\): update ask.voc [\#154](https://github.com/OpenVoiceOS/ovos-persona/pull/154) ([ovos-localize[bot]](https://github.com/apps/ovos-localize))
 
 ## [0.7.4a1](https://github.com/OpenVoiceOS/ovos-persona/tree/0.7.4a1) (2026-03-24)
 
