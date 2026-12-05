@@ -125,7 +125,7 @@ class TestDiscovery:
 def test_oob_answer_keeps_the_space_between_sentences(svc, monkeypatch):
     """query() yields an answer a sentence at a time; the out-of-band answer
     joins them with a space, not "one.Two"."""
-    monkeypatch.setattr(svc, "query", lambda utt, persona_id, sess=None: iter(["One sentence.", "Two sentences."]))
+    monkeypatch.setattr(svc, "query", lambda utt, persona_id, sess=None, lang=None: iter(["One sentence.", "Two sentences."]))
     got = []
     svc.bus.on("ovos.persona.answer", got.append)
     svc.bus.emit(Message("ovos.persona.query", {"persona_id": "Alice", "utterance": "hi"}))
