@@ -147,4 +147,4 @@ def test_ordinary_writing_is_spoken_as_written(service):
     said, remembered = _ask(service)
     assert said == pieces
     assert remembered[-1] == " ".join(pieces)
-    assert _ask_out_of_band(service) == "".join(pieces)
+    assert _ask_out_of_band(service) == " ".join(pieces)
