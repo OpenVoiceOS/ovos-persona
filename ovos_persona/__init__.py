@@ -488,7 +488,11 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
         sess = sess or SessionManager.get()
         lang = lang or sess.lang
         LOG.debug(f"Persona query ({lang}): {persona_id} - \"{utterance}\"")
-        persona: Persona = self.personas[persona_id]
+        # a deregister on the bus thread can remove it after the caller checked
+        persona: Optional[Persona] = self.personas.get(persona_id)
+        if persona is None:
+            LOG.debug(f"Unsupported persona_id, no answer: {persona_id}")
+            return iter(())
         message_history = persona.get_messages(utterance, sess)
         return strip_markup_stream(persona.stream(message_history, sess, lang))
 
@@ -635,7 +639,7 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
 
             # adapt-like matching for querying a persona, the longest name wins
             # so that "oldremotestream" is not read as "remotestream"
-            mentioned = max((n for n in self.personas if n.lower() in query),
+            mentioned = max((n for n in list(self.personas) if n.lower() in query),
                             key=len, default=None)
             if mentioned:
                 if (self.voc_match(query, "ask", lang=closest_lang) and
@@ -743,7 +747,7 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
             return
 
         self.speak_dialog("list_personas")
-        for persona in self.personas:
+        for persona in list(self.personas):
             self.speak(persona)
 
     def handle_persona_query(self, message):
@@ -931,29 +935,32 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
         utterance lifecycle.
         """
         personas = [{"persona_id": name, "name": name}
-                    for name in self.personas]
+                    for name in list(self.personas)]
         self.bus.emit(message.reply("ovos.persona.list.response",
                                     {"pipeline_id": self.skill_id,
                                      "personas": personas}))
 
     def handle_register_request(self, message: Message):
         """
-        Register, or update, a persona while running: ``ovos.persona.register``
+        Register a persona while running: ``ovos.persona.register``
         with ``{persona_id, persona}``, ``persona`` being a persona definition as
         in a persona JSON file. Answered on ``ovos.persona.register.response``
         with ``{persona_id, registered}`` (and ``error`` when it was not).
 
         Kept in memory only: a persona that should survive a restart belongs in
         the personas folder. A blacklisted ``persona_id`` is refused, as when
-        loading.
+        loading. A ``persona_id`` already registered (ignoring case) is refused
+        and the persona under that id stays (OVOS-PERSONA-1 §9).
         """
         persona_id = str(message.data.get("persona_id") or "").strip()
         persona = message.data.get("persona")
         error = None
         if not persona_id or not isinstance(persona, dict):
             error = "persona_id and persona are needed"
-        elif persona_id in self.blacklist:
+        elif persona_id.casefold() in (n.casefold() for n in self.blacklist):
             error = "persona_id is blacklisted"
+        elif persona_id.casefold() in (n.casefold() for n in list(self.personas)):
+            error = "persona_id is already registered"
         else:
             try:
                 self.register_persona(persona_id, dict(persona, name=persona_id))
@@ -977,9 +984,9 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
         it active keep their ``persona_id``; it simply no longer answers.
         """
         persona_id = str(message.data.get("persona_id") or "").strip()
-        name = next((n for n in self.personas if n.casefold() == persona_id.casefold()), None)
+        name = next((n for n in list(self.personas) if n.casefold() == persona_id.casefold()), None)
         if name is not None:
-            self.personas.pop(name)
+            self.personas.pop(name, None)
             LOG.info(f"Deregistered persona: {name}")
         self.bus.emit(message.reply("ovos.persona.deregister.response",
                                     {"persona_id": persona_id, "deregistered": name is not None}))

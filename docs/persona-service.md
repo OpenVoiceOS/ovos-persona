@@ -147,7 +147,7 @@ Templates use bracket expansion (`[word1|word2]`). Training uses padatious when 
 | `persona:release` | `handle_persona_release` | Clear active persona |
 | `ovos.persona.query` | `handle_oob_query` | Out-of-band question (§8.5), answered on `ovos.persona.answer` |
 | `ovos.persona.list` | `handle_persona_list_request` | The personas this service has (§8.7), answered on `ovos.persona.list.response` |
-| `ovos.persona.register` | `handle_register_request` | Register or update a persona while running: `{persona_id, persona}` (a persona definition, as in a JSON file). Answered on `ovos.persona.register.response` `{persona_id, registered, error?}`. In memory only; blacklisted names are refused |
+| `ovos.persona.register` | `handle_register_request` | Register a persona while running: `{persona_id, persona}` (a persona definition, as in a JSON file). Answered on `ovos.persona.register.response` `{persona_id, registered, error?}`. In memory only. A blacklisted name is refused. A `persona_id` that is already registered is refused and the registered persona stays; both checks ignore case |
 | `ovos.persona.deregister` | `handle_deregister_request` | Remove a persona while running: `{persona_id}`, exact name (case-insensitive). Answered on `ovos.persona.deregister.response` `{persona_id, deregistered}` |
 
 ## Bus Events Emitted
