@@ -11,6 +11,7 @@ from ovos_bus_client import Session
 from ovos_bus_client.client import MessageBusClient
 from ovos_bus_client.message import Message, dig_for_message
 from ovos_bus_client.session import SessionManager
+from ovos_bus_client.util import get_message_lang
 from ovos_config.config import Configuration
 from ovos_config.locations import get_xdg_config_save_path
 from ovos_config.meta import get_xdg_base
@@ -156,16 +157,18 @@ class Persona:
              AgentMessage(MessageRole.ASSISTANT, answer)],
             sess.session_id)
 
-    def chat(self, messages: List[AgentMessage], sess: Session) -> str:
+    def chat(self, messages: List[AgentMessage], sess: Session,
+             lang: Optional[str] = None) -> str:
         return self.solvers.chat_completion(messages,
                                             session_id=sess.session_id,
-                                            lang=sess.lang,
+                                            lang=lang or sess.lang,
                                             units=sess.system_unit)
 
-    def stream(self, messages: List[AgentMessage], sess: Session) -> Iterable[str]:
+    def stream(self, messages: List[AgentMessage], sess: Session,
+               lang: Optional[str] = None) -> Iterable[str]:
         return self.solvers.stream_completion(messages,
                                               session_id=sess.session_id,
-                                              lang=sess.lang,
+                                              lang=lang or sess.lang,
                                               units=sess.system_unit)
 
 
@@ -462,7 +465,8 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
         if name in self.personas:
             self.personas.pop(name)
 
-    def query(self, utterance: str, persona_id: str, sess: Session = None) -> Iterable[str]:
+    def query(self, utterance: str, persona_id: str, sess: Session = None,
+              lang: Optional[str] = None) -> Iterable[str]:
         """
         Stream a persona's answer to ``utterance``, fit to be spoken.
 
@@ -470,6 +474,7 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
             utterance (str): the question.
             persona_id (str): a registered persona name.
             sess (Session): the session asking; the current one when omitted.
+            lang (str): the language of the utterance; the session language when omitted.
 
         Returns:
             Iterable[str]: the pieces of the answer with their markup removed
@@ -477,10 +482,11 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
             the handler wrote them.
         """
         sess = sess or SessionManager.get()
-        LOG.debug(f"Persona query ({sess.lang}): {persona_id} - \"{utterance}\"")
+        lang = lang or sess.lang
+        LOG.debug(f"Persona query ({lang}): {persona_id} - \"{utterance}\"")
         persona: Persona = self.personas[persona_id]
         message_history = persona.get_messages(utterance, sess)
-        return strip_markup_stream(persona.stream(message_history, sess))
+        return strip_markup_stream(persona.stream(message_history, sess, lang))
 
     # Abstract methods
     def match_high(self, utterances: List[str], lang: Optional[str] = None,
@@ -746,7 +752,7 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
             message: MessageBus message object containing at minimum:
                 - data["query"]: the question to send to the persona, when the user named the persona in the utterance.
                 - data["utterance"]: the user's utterance text, sent to the persona when no query is present.
-                - optional data["lang"]: language code to use for the query; falls back to the session language.
+                - optional data["lang"]: language code to use for the query; falls back to the context, then the session language.
         """
         if not self.personas:
             self.speak_dialog("no_personas")
@@ -763,7 +769,7 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
 
         answers = []
         self._active_sessions[sess.session_id] = True
-        for ans in self.query(utt, persona_id, sess):
+        for ans in self.query(utt, persona_id, sess, get_message_lang(message)):
             if not self._active_sessions[sess.session_id]: # stopped
                 LOG.debug(f"Persona stopped: {persona_id}")
                 return
@@ -902,7 +908,8 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
         sess = SessionManager.get(message)
         # cleaned once more: joined without a space, two clean pieces can make
         # markup ("[" and "[")
-        answer = strip_markup("".join(self.query(utt, persona_id, sess)))
+        answer = strip_markup("".join(self.query(utt, persona_id, sess,
+                                                    get_message_lang(message))))
         self.bus.emit(message.reply("ovos.persona.answer",
                                     {"persona_id": persona_id,
                                      "utterance": utt,
