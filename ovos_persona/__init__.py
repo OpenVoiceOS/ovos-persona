@@ -1,3 +1,4 @@
+import copy
 import importlib
 import json
 import os
@@ -351,25 +352,25 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
     @staticmethod
     def _with_persona_id(sess: Session, persona_id: Optional[str]) -> Session:
         """
-        Return the session with ``persona_id`` set (summon) or cleared (release).
+        Return a copy of the session with ``persona_id`` set (summon) or cleared (release).
 
-        OVOS-PERSONA-1 §3/§5/§6: the active persona is session-resident. Summon
-        sets ``session.persona_id``; dismiss clears it by omission (``None``) —
-        SESSION-1 §2.1/§3.4: an empty value is expressed by omitting the field,
-        never by sending an empty string. The mutated session is propagated to the
-        orchestrator via ``IntentHandlerMatch.updated_session`` (§7.5), which
-        ovos-core carries forward on the dispatch and all subsequent derivations.
+        OVOS-PIPELINE-1 §4.2: ``match`` does not change the inbound session; the
+        change goes in a fresh snapshot returned in ``updated_session`` (§7.5).
+        OVOS-PERSONA-1 §3/§5/§6: the active persona is session-resident; dismiss
+        clears it by omission (``None``), never with an empty string
+        (SESSION-1 §2.1/§3.4).
 
         Parameters:
-            sess (Session): The inbound session resolved from the message.
+            sess (Session): The inbound session resolved from the message. Not changed.
             persona_id (Optional[str]): The identity to activate, or ``None`` to
                 clear (dismiss).
 
         Returns:
-            Session: The same session object with ``persona_id`` updated.
+            Session: A deep copy of ``sess`` with ``persona_id`` updated.
         """
-        sess.persona_id = persona_id or None
-        return sess
+        updated = copy.deepcopy(sess)
+        updated.persona_id = persona_id or None
+        return updated
 
     def match_persona(self, persona: str):
         """
