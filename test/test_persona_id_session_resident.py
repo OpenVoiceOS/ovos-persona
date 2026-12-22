@@ -191,6 +191,15 @@ class TestActivePersonaCatchAll:
         match = svc.match_high(["the sky is blue today"], "en-US", _msg(sess))
         assert match is None, f"persona claimed an unsupported persona_id: {match}"
 
+    @pytest.mark.xfail(strict=True, raises=AssertionError, reason="ovos-persona#274")
+    def test_match_low_declines_an_unsupported_persona_id(self, svc):
+        """§7.1 MUST: the low-priority matcher also declines an unsupported id."""
+        sess = _session("s-unsup-low", persona_id="no-such-persona-xyz")
+        message = _msg(sess)
+        utterances = ["the sky is blue today"]
+        assert svc.match_high(utterances, "en-US", message) is None
+        assert svc.match_low(utterances, "en-US", message) is None
+
 
 # ---------------------------------------------------------------------------
 # Cross-session independence (the collision a process-global persona causes)
