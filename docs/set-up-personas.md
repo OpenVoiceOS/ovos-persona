@@ -13,7 +13,7 @@ better answers, and the memory and the routing behave the same.
 Install the packages:
 
 ```bash
-pip install --pre ovos-persona ovos-openai-plugin
+pip install --pre "ovos-persona[openai]"
 ```
 
 The scripts use a `personas` directory in the working directory. Change

@@ -11,7 +11,7 @@ readme = "README.md"
 authors = [
     { name = "JarbasAI", email = "jarbasai@mailfence.com" },
 ]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
@@ -20,7 +20,6 @@ classifiers = [
 ]
 dependencies = [
     "ovos-plugin-manager>=2.6.1a1",
-    "ovos-openai-plugin>=2.0.7a8,<3.0.0",
     "ovos-solver-failure-plugin",
     "ovos-utils>=0.8.0a1,<1.0.0",
     "langcodes",
@@ -31,6 +30,10 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# chat models behind an OpenAI-compatible API, and the ready-made "Remote Llama" persona
+openai = [
+    "ovos-openai-plugin>=2.0.7a8,<3.0.0",
+]
 test = [
     "pytest",
     "pytest-cov",

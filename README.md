@@ -10,11 +10,11 @@ See [docs/set-up-personas.md](docs/set-up-personas.md) for setups with measured 
 
 1. Update the core and install the plugin:
    ```bash
-   pip install --pre -U "ovos-core>=0.5.1" ovos-persona
+   pip install --pre -U "ovos-core>=0.5.1" "ovos-persona[openai]"
    ```
 2. Install or update the plugins and skills a persona needs:
    ```bash
-   pip install --pre -U skill-wolfie ovos-skill-wikipedia ovos-skill-wikihow skill-wordnet ovos-openai-plugin
+   pip install --pre -U skill-wolfie ovos-skill-wikipedia ovos-skill-wikihow skill-wordnet
    ```
 3. Uninstall the ChatGPT fallback skill, since `ovos-persona` replaces it:
    ```bash
@@ -67,8 +67,10 @@ See [docs/set-up-personas.md](docs/set-up-personas.md) for setups with measured 
 ## Installation
 
 ```bash
-pip install --pre ovos-persona
+pip install --pre "ovos-persona[openai]"
 ```
+
+The `openai` extra installs [ovos-openai-plugin](https://github.com/OpenVoiceOS/ovos-openai-plugin). It connects a persona to any server with an OpenAI-compatible API, and it supplies the `Remote Llama` persona, which uses a public demo server. Leave the extra out if your personas use other plugins only.
 
 ---
 
