@@ -1,8 +1,10 @@
 """Personas registered and removed over the bus while running
 (ovos.persona.register / ovos.persona.deregister)."""
+import gc
 import json
 import os
 import tempfile
+import weakref
 
 import pytest
 from ovos_bus_client.message import Message
@@ -116,15 +118,134 @@ def test_listing_survives_a_deregister_midway(svc):
     assert listed(svc) == ["Alice"]
 
 
-@pytest.mark.xfail(strict=True, reason="OVOS-PERSONA-1 §9: a deregistered persona must keep "
-                                       "serving the sessions that have it active until they dismiss it")
+def session_message(session_id, persona_id, msg_type="recognizer_loop:utterance", data=None):
+    sess = Session(session_id)
+    sess.persona_id = persona_id
+    return Message(msg_type, data or {}, {"session": sess.serialize()})
+
+
+def match(svc, session_id, persona_id, utterance="what is the weather"):
+    return svc.match_high([utterance], "en-US", session_message(session_id, persona_id))
+
+
+def spoken(svc, message):
+    """What the handler of ``message`` says."""
+    got = []
+    svc.bus.on("ovos.utterance.speak", got.append)
+    svc.bus.emit(message)
+    svc.bus.remove("ovos.utterance.speak", got.append)
+    return [m.data["utterance"] for m in got]
+
+
+def answering(svc, name, answer):
+    """Register ``name`` as a persona that always says ``answer``."""
+    ask(svc, "ovos.persona.register", {"persona_id": name, "persona": FAILURE})
+    svc.personas[name].stream = lambda *args, **kwargs: iter([answer])
+
+
+NOT_SERVED = pytest.mark.xfail(strict=True, raises=AssertionError, reason="ovos-persona#273")
+
+
+@NOT_SERVED
 def test_deregistered_persona_keeps_serving_its_active_sessions(svc):
-    ask(svc, "ovos.persona.register", {"persona_id": "The house", "persona": FAILURE})
-    sess = Session("s-active")
-    sess.persona_id = "The house"
-    message = Message("recognizer_loop:utterance", {}, {"session": sess.serialize()})
-    assert svc.match_high(["what is the weather"], "en-US", message) is not None
+    answering(svc, "The house", "I am the house.")
+    assert match(svc, "s-active", "The house") is not None
     ask(svc, "ovos.persona.deregister", {"persona_id": "The house"})
     assert listed(svc) == ["Alice"]
-    match = svc.match_high(["what is the weather"], "en-US", message)
-    assert match is not None and match.match_type == "persona:query"
+    found = match(svc, "s-active", "The house")
+    assert found is not None and found.match_type == "persona:query"
+    dispatch = session_message("s-active", "The house", found.match_type, found.match_data)
+    assert spoken(svc, dispatch) == ["I am the house."]
+
+
+@NOT_SERVED
+def test_a_persona_with_a_similar_name_does_not_take_over(svc):
+    answering(svc, "The house", "I am the house.")
+    answering(svc, "The cook", "I am the cook.")
+    match(svc, "s-similar", "The house")
+    ask(svc, "ovos.persona.deregister", {"persona_id": "The house"})
+    dispatch = session_message("s-similar", "The house", "persona:query",
+                               {"utterance": "who are you", "persona": "The house"})
+    assert spoken(svc, dispatch) == ["I am the house."]
+
+
+@NOT_SERVED
+def test_the_last_persona_keeps_serving_after_it_is_deregistered(svc):
+    svc.personas["Alice"].stream = lambda *args, **kwargs: iter(["I am Alice."])
+    match(svc, "s-last", "Alice")
+    ask(svc, "ovos.persona.deregister", {"persona_id": "Alice"})
+    assert listed(svc) == []
+    dispatch = session_message("s-last", "Alice", "persona:query",
+                               {"utterance": "who are you", "persona": "Alice"})
+    assert spoken(svc, dispatch) == ["I am Alice."]
+
+
+@NOT_SERVED
+def test_a_session_that_only_summoned_the_persona_is_served(svc):
+    answering(svc, "The house", "I am the house.")
+    svc.bus.emit(session_message("s-summoned", "The house", "persona:summon", {"persona": "The house"}))
+    ask(svc, "ovos.persona.deregister", {"persona_id": "The house"})
+    assert match(svc, "s-summoned", "The house") is not None
+
+
+@NOT_SERVED
+def test_the_python_api_keeps_active_sessions_too(svc):
+    answering(svc, "The house", "I am the house.")
+    match(svc, "s-api", "The house")
+    svc.deregister_persona("The house")
+    assert match(svc, "s-api", "The house") is not None
+
+
+def test_a_session_that_starts_after_the_deregister_is_declined(svc):
+    answering(svc, "The house", "I am the house.")
+    match(svc, "s-before", "The house")
+    ask(svc, "ovos.persona.deregister", {"persona_id": "The house"})
+    assert match(svc, "s-after", "The house") is None
+
+
+def test_a_deregistered_persona_is_not_summoned(svc):
+    answering(svc, "The house", "I am the house.")
+    match(svc, "s-holder", "The house")
+    ask(svc, "ovos.persona.deregister", {"persona_id": "The house"})
+    svc.bus.emit(session_message("s-new", None, "persona:summon", {"persona": "The house"}))
+    assert "s-new" not in svc.active_personas
+    assert match(svc, "s-new", "The house") is None
+
+
+def test_a_dismissed_session_is_not_served_again(svc):
+    answering(svc, "The house", "I am the house.")
+    match(svc, "s-dismiss", "The house")
+    ask(svc, "ovos.persona.deregister", {"persona_id": "The house"})
+    svc.bus.emit(session_message("s-dismiss", "The house", "persona:release", {"persona": "The house"}))
+    assert match(svc, "s-dismiss", "The house") is None
+
+
+def test_a_session_that_drops_the_persona_is_not_served_again(svc):
+    """A client dismisses a named session by leaving out persona_id (§6)."""
+    answering(svc, "The house", "I am the house.")
+    match(svc, "s-omit", "The house")
+    ask(svc, "ovos.persona.deregister", {"persona_id": "The house"})
+    match(svc, "s-omit", None)
+    assert match(svc, "s-omit", "The house") is None
+
+
+def test_registering_the_name_again_serves_the_new_persona(svc):
+    answering(svc, "The house", "I am the old house.")
+    match(svc, "s-again", "The house")
+    ask(svc, "ovos.persona.deregister", {"persona_id": "The house"})
+    answering(svc, "The house", "I am the new house.")
+    dispatch = session_message("s-again", "The house", "persona:query",
+                               {"utterance": "who are you", "persona": "The house"})
+    assert spoken(svc, dispatch) == ["I am the new house."]
+
+
+def test_a_deregistered_persona_is_freed_with_its_last_session(svc):
+    answering(svc, "The house", "I am the house.")
+    freed = weakref.ref(svc.personas["The house"])
+    for session_id in ("s-one", "s-two"):
+        match(svc, session_id, "The house")
+    ask(svc, "ovos.persona.deregister", {"persona_id": "The house"})
+    match(svc, "s-one", None)
+    match(svc, "s-two", None)
+    gc.collect()
+    assert freed() is None
