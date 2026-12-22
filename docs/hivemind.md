@@ -1,77 +1,59 @@
 # HiveMind Integration
 
-**Module:** `ovos_persona.hpm.PersonaProtocol`
-
-`PersonaProtocol` exposes a `Persona` as a HiveMind agent — a satellite that handles utterances from HiveMind clients using an LLM/solver backend instead of the normal OVOS intent pipeline.
+A HiveMind server can answer its satellites from a persona, without an OVOS skills stack. The package [hivemind-persona-agent-plugin](https://github.com/JarbasHiveMind/hivemind-persona-agent-plugin) does this. `ovos-persona` contains no HiveMind code.
 
 ---
 
-## Overview
+## Setup
 
-`PersonaProtocol` extends `AgentProtocol` from `hivemind-core`. It is registered as a HiveMind agent plugin via the `hivemind.agent.protocol` entry point:
+1. Install the server and the plugin:
 
-```
-hivemind-persona-agent-plugin = ovos_persona.hpm:PersonaProtocol
-```
+    ```bash
+    pip install --pre hivemind-core hivemind-persona-agent-plugin
+    ```
 
-When a HiveMind satellite connects to a hub running `PersonaProtocol`, utterances from the satellite are answered directly by the configured persona rather than being routed through the full OVOS pipeline on the hub.
+2. Save a persona, for example as `/home/ovos/.config/ovos_persona/assistant.json`. The format is the same as for `PersonaService`. See [Defining Personas](defining-personas.md).
 
----
-
-## Usage
-
-```python
-from ovos_persona.hpm import PersonaProtocol
-
-protocol = PersonaProtocol(
-    bus=bus,
-    config={
-        "persona": "/path/to/my_persona.json"
+    ```json
+    {
+      "name": "MyAssistant",
+      "handlers": ["ovos-chat-openai-plugin"],
+      "ovos-chat-openai-plugin": {
+        "api_url": "https://llama.smartgic.io/v1",
+        "key": "sk-none",
+        "model": "qwen2.5:7b",
+        "system_prompt": "Answer in one word."
+      }
     }
-)
-```
+    ```
 
-If `config["persona"]` is not set, a default ChatGPT-style persona is constructed pointing at a local llama endpoint.
+3. Select the plugin in `~/.config/hivemind-core/server.json`. `persona` is the path of the persona file, or the persona definition itself:
 
----
+    ```json
+    {
+      "agent_protocol": {
+        "module": "hivemind-persona-agent-plugin",
+        "hivemind-persona-agent-plugin": {
+          "persona": "/home/ovos/.config/ovos_persona/assistant.json"
+        }
+      }
+    }
+    ```
 
-## Persona Configuration
+4. Start the server with `hivemind-core listen`.
 
-The `config["persona"]` key points to a persona JSON file (same format as user-defined personas in `PersonaService`). The file is loaded and a `Persona` instance is created from it.
-
-If no path is provided, the default persona is:
-
-```json
-{
-  "name": "ChatGPT",
-  "handlers": ["ovos-chat-openai-plugin"],
-  "ovos-chat-openai-plugin": {
-    "api_url": "https://llama.smartgic.io/v1",
-    "key": "sk-xxxx",
-    "system_prompt": "helpful, creative, clever, and very friendly."
-  }
-}
-```
+A satellite can send only the message types that its credential allows. The [plugin README](https://github.com/JarbasHiveMind/hivemind-persona-agent-plugin#readme) gives the command that adds a satellite, and the [configuration reference](https://github.com/JarbasHiveMind/hivemind-persona-agent-plugin/blob/dev/docs/configuration.md).
 
 ---
 
-## Utterance Handling
+## What the plugin uses
 
-`PersonaProtocol` listens for `recognizer_loop:utterance` on the internal OVOS bus. For each incoming utterance:
+The plugin registers `PersonaAgentProtocol` in the `hivemind.agent.protocol` entry point group. It uses the public `Persona` API, not `PersonaService`:
 
-1. Extracts the first utterance string and the session
-2. Appends a `USER` message to the session's history
-3. Calls `persona.chat(history, lang=sess.lang)` for a single-shot response
-4. Sends the response back to the originating HiveMind client as a `speak` message via `HiveMessage(BUS)`
-5. Appends the `ASSISTANT` response to the session history
+- `Persona.get_messages()` builds the context from the memory of the persona. The HiveMind session id is the key, so each satellite session has its own history.
+- `Persona.stream()` gives the answer. The plugin sends one `speak` message for each sentence.
 
-This differs from `PersonaService.handle_persona_query()`, which uses `persona.stream()` for incremental speech. `PersonaProtocol` uses `persona.chat()` for a single complete response.
-
----
-
-## Session Tracking
-
-Per-session history is maintained in `self.sessions: Dict[str, List[Dict]]` as raw `{"role": ..., "content": ...}` dicts (compatible with OpenAI-style APIs), keyed by `session_id`.
+The voice commands that summon and release a persona belong to `PersonaService`, so they do not apply here. The server has one persona, and that persona answers every utterance.
 
 ---
 [← Memory](memory.md) · [Home](index.md) · [Defining Personas →](defining-personas.md)
