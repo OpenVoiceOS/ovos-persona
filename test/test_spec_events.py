@@ -3,8 +3,8 @@
 - §11  summon broadcasts ``ovos.persona.activated``; release broadcasts
        ``ovos.persona.dismissed`` (best-effort, ``{persona_id, session_id}``).
 - §8.5 out-of-band ``ovos.persona.query`` -> ``ovos.persona.answer``
-       (request/response, bypasses the pipeline); unsupported persona_id still
-       answers with ``response=None``.
+       (request/response, bypasses the pipeline); failure replies set ``error``
+       and omit ``response``.
 - §8.7 ``ovos.persona.list`` -> ``ovos.persona.list.response`` enumerating
        supported identities.
 
@@ -91,7 +91,6 @@ class TestOutOfBandQuery:
         assert ans.data["utterance"] == "hi"
         assert "response" in ans.data
 
-    @pytest.mark.xfail(strict=True, raises=AssertionError, reason="ovos-persona#279")
     def test_unsupported_query_still_answers_with_error(self, svc, captured):
         """§8.5: an unsupported persona_id reply sets error and omits response."""
         svc.handle_oob_query(Message("ovos.persona.query",
@@ -105,7 +104,6 @@ class TestOutOfBandQuery:
         assert ans.data.get("error") == "unsupported persona_id"
         assert "response" not in ans.data
 
-    @pytest.mark.xfail(strict=True, raises=AssertionError, reason="ovos-persona#279")
     def test_malformed_query_carries_an_error(self, svc, captured):
         """§8.5: a malformed request reply sets error and omits response."""
         svc.handle_oob_query(Message("ovos.persona.query",
@@ -118,8 +116,6 @@ class TestOutOfBandQuery:
         assert ans.data.get("error") == "malformed payload"
         assert "response" not in ans.data
 
-    @pytest.mark.xfail(strict=True, raises=(AssertionError, RuntimeError),
-                       reason="ovos-persona#279")
     def test_failed_backend_carries_an_error(self, svc, captured, monkeypatch):
         """§8.5: a backend failure reply sets error and omits response."""
         def fail(*args, **kwargs):
@@ -136,7 +132,6 @@ class TestOutOfBandQuery:
         assert ans.data.get("error") == "backend failure"
         assert "response" not in ans.data
 
-    @pytest.mark.xfail(strict=True, raises=AssertionError, reason="ovos-persona#279")
     def test_empty_answer_carries_an_error(self, svc, captured, monkeypatch):
         """§8.5: a generation that returns no answer sets error and omits response."""
         monkeypatch.setattr(svc, "query", lambda *args, **kwargs: iter(()))

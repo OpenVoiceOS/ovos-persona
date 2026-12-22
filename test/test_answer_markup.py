@@ -57,7 +57,7 @@ def _ask_out_of_band(service):
     service.svc.handle_oob_query(
         Message("ovos.persona.query", {"persona_id": "Talker", "utterance": "hi"},
                 {"session": Session("oob").serialize()}))
-    return service.answers[-1].data["response"]
+    return service.answers[-1].data.get("response")
 
 
 def _words(text):
