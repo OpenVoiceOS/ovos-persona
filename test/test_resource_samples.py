@@ -13,7 +13,7 @@ from ovos_spec_tools import expand
 from ovos_persona import PersonaService
 
 LOCALE_ROOT = os.path.join(os.path.dirname(__file__), "..", "ovos_persona", "locale")
-LANGS = ["en-US", "fr-FR", "ca-ES", "gl-ES", "it-IT", "de-DE"]
+LANGS = ["en-US", "fr-FR", "ca-ES", "gl-ES", "it-IT", "de-DE", "sv-SE"]
 
 
 def _loaded(langs):

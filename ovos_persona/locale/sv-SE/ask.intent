@@ -1,0 +1,6 @@
+(fråga|ställ en fråga till) {persona} (om|angående) {utterance}
+be {persona} om en (åsikt|kommentar|tolkning|analys|bedömning) (om|av|på) {utterance}
+fråga {persona} om {utterance}
+fråga {persona} vad (hen|den|de) tycker om {utterance}
+vad säger {persona} om {utterance}
+vad tycker {persona} om {utterance}
