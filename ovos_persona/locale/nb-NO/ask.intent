@@ -1,0 +1,6 @@
+(spør|still et spørsmål til) {persona} (om|angående) {utterance}
+be {persona} om en (mening|kommentar|tolkning|analyse|vurdering) (om|av|på) {utterance}
+spør {persona} om {utterance}
+spør {persona} hva (hen|den|de) mener om {utterance}
+hva sier {persona} om {utterance}
+hva mener {persona} om {utterance}
