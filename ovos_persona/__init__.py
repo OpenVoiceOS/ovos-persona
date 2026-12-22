@@ -708,6 +708,10 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
             return match
 
         persona = self.get_active_persona(message, include_default=False)
+        if persona and persona not in self.personas:
+            # §7.1 MUST: an unsupported active persona_id declines the utterance.
+            LOG.debug(f"Unsupported persona_id, declining: {persona}")
+            return None
         if not persona and self.config.get("handle_fallback"):
             # read default persona from session/config
             persona = self.get_active_persona(message, include_default=True)

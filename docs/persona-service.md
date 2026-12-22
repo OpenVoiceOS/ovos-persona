@@ -68,7 +68,7 @@ Adapt-like keyword fallback for when padatious confidence is insufficient. Check
 
 ### `match_low(utterances, lang, message)`
 
-Routes directly to the active persona (or default persona if `handle_fallback: true`). Always returns a match when a persona is available. Use it as a last-resort stage only.
+Routes directly to the active persona (or default persona if `handle_fallback: true`). It returns `None` when the active `persona_id` is not a loaded persona. Use it as a last-resort stage only.
 
 ---
 
