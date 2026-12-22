@@ -171,12 +171,13 @@ class Persona:
 
         Each call gets a new context with a copy of the session. The context
         that the transformers return is dropped: only text leaves the persona.
+        ``text`` stays as it was when the transformers return ``None``.
         """
         if self.dialog_transformers is None or not text or not text.strip():
             return text
-        text, _ = self.dialog_transformers.transform(
+        rewritten, _ = self.dialog_transformers.transform(
             text, context={"session": sess.serialize(), "lang": lang})
-        return text
+        return text if rewritten is None else rewritten
 
     def chat(self, messages: List[AgentMessage], sess: Session,
              lang: Optional[str] = None) -> str:

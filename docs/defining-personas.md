@@ -142,7 +142,7 @@ Each persona loads its own plugin instances. Two personas can use different plug
 
 The two sections are independent. On a device, `ovos-audio` runs the plugins of `mycroft.conf` on the text that the persona already rewrote. To use a rewriter for one persona only, remove it from `mycroft.conf`.
 
-If a plugin is not installed or its constructor fails, the persona loads without it, and the log shows the problem. If a plugin fails on a sentence, the sentence goes to the next plugin unchanged.
+If a plugin is not installed or its constructor fails, the persona loads without it, and the log shows the problem. If a plugin fails on a sentence, the sentence goes to the next plugin unchanged. If the plugins return no text (`None`), the persona keeps the original sentence.
 
 ---
 

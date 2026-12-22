@@ -47,6 +47,14 @@ class Fails(DialogTransformer):
         raise RuntimeError("no model")
 
 
+class ReturnsNone(DialogTransformer):
+    def __init__(self, name="returns-none", priority=1, config=None):
+        super().__init__(name, priority, config)
+
+    def transform(self, dialog, context=None):
+        return None, context
+
+
 class DoesNotStart(DialogTransformer):
     def __init__(self, name="does-not-start", priority=1, config=None):
         raise RuntimeError("no key")
@@ -66,7 +74,8 @@ class ChangesContext(DialogTransformer):
 def plugins(monkeypatch):
     monkeypatch.setattr(DialogTransformersService, "plugin_finder", staticmethod(
         lambda: {"suffix": Suffix, "shout": Shout, "fails": Fails,
-                 "does-not-start": DoesNotStart, "changes-context": ChangesContext}))
+                 "does-not-start": DoesNotStart, "changes-context": ChangesContext,
+                 "returns-none": ReturnsNone}))
 
 
 def _answers_with(persona, *pieces):
@@ -209,6 +218,12 @@ def test_the_section_works_as_in_mycroft_conf(transformers, expected):
 def test_a_broken_transformer_does_not_stop_the_answer(broken):
     persona = _persona({broken: {}, "suffix": {"text": " Arr!"}}, "Hello.")
     assert _stream(persona) == ["Hello. Arr!"]
+
+
+def test_a_transformer_that_returns_none_keeps_the_sentence():
+    persona = _persona({"returns-none": {}}, "Hello.", "Bye.")
+    assert _stream(persona) == ["Hello.", "Bye."]
+    assert persona.chat([], Session("s1")) == "Hello. Bye."
 
 
 def test_markup_from_a_transformer_is_not_spoken(service):
