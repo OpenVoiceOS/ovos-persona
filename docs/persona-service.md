@@ -82,6 +82,35 @@ An exact persona name wins first, then a name that differs only in letter case. 
 
 ---
 
+## Change the Default Persona While Running
+
+Write the name of a loaded persona to `default_persona` in the persona section of the device configuration. The next utterance uses it. A restart is not necessary.
+
+```json
+{"intents": {"persona": {"default_persona": "Bob"}}}
+```
+
+`PersonaService.default_persona` reads the option each time. It uses the section `intents.ovos-persona-pipeline-plugin`. When that section is absent or empty, it uses `intents.persona`.
+
+The value arrives through `ovos-config`:
+
+| Change | Applies in |
+|---|---|
+| Edit of a watched configuration file, for example `mycroft.conf` or `runtime.conf` | `ovos-core`, which starts the file watcher |
+| `configuration.patch` on the bus | A process that calls `Configuration.set_config_update_handlers(bus)`. `ovos-core` does not call it |
+
+A `configuration.patch` payload replaces the whole `intents` key of earlier patches. Send the complete value of that key.
+
+These rules apply:
+
+- A session with a `persona_id` keeps its persona. Only a session without one gets the new default.
+- A name that matches no loaded persona gives no default persona. The service does not use a different persona in its place.
+- The service reads the persona files at startup only. Send `ovos.persona.register` to add a persona while the service runs.
+- Restart the service after a change to another option in the section, `handle_fallback` included.
+- A `PersonaService` that gets its own `config` dictionary from an embedding program uses that dictionary. It ignores the device configuration.
+
+---
+
 ## Session Management
 
 `PersonaService` supports the OVOS `can_stop` / `stop_session` interface:

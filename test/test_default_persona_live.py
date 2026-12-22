@@ -61,7 +61,6 @@ def _answers(svc, session):
     return match.match_data["persona"]
 
 
-@pytest.mark.xfail(strict=True, reason="ovos-persona#116")
 @pytest.mark.parametrize("section", ["persona", PLUGIN])
 def test_new_default_applies_without_restart(device, section):
     device.write({section: {**device.options, "default_persona": "Alice"}})
@@ -74,7 +73,6 @@ def test_new_default_applies_without_restart(device, section):
     assert _answers(svc, session) == "Bob"
 
 
-@pytest.mark.xfail(strict=True, reason="ovos-persona#116")
 def test_new_default_applies_from_a_bus_patch(device):
     options = {**device.options, "default_persona": "Alice"}
     device.write({"persona": options})
@@ -86,7 +84,6 @@ def test_new_default_applies_from_a_bus_patch(device):
     assert _answers(svc, Session("no-persona")) == "Bob"
 
 
-@pytest.mark.xfail(strict=True, reason="ovos-persona#116")
 def test_first_default_ever_configured_applies_without_restart(device):
     svc = device.load()  # no persona section exists yet
     svc.personas = {"Alice": object(), "Bob": object()}
@@ -108,7 +105,6 @@ def test_session_keeps_its_explicit_persona(device):
     assert _answers(svc, Session("no-persona")) == "Bob"
 
 
-@pytest.mark.xfail(strict=True, reason="ovos-persona#116")
 def test_unknown_default_is_not_answered_by_another_persona(device):
     device.write({"persona": {**device.options, "default_persona": "Alice"}})
     svc = device.load()
