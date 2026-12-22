@@ -28,12 +28,10 @@ def _personas(path):
     return list(svc.personas)
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="ovos-persona#270")
 def test_personas_path_expands_home(home):
     assert _personas("~/personas") == ["Display"]
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="ovos-persona#270")
 def test_no_directory_named_tilde_is_created(home, tmp_path):
     _personas("~/personas")
     assert list((tmp_path / "cwd").iterdir()) == []
