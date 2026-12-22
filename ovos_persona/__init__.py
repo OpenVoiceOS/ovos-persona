@@ -199,6 +199,11 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
         ConfidenceMatcherPipeline.__init__(self, bus=bus, config=config)
         self.active_personas = {}  # per session_id
         self.personas = {}
+        # OVOS-PERSONA-1 §9: a deregistered persona keeps serving the sessions
+        # that already use it. A named session is not stored anywhere
+        # (OVOS-SESSION-2 §2.2), so remember which persona each one uses.
+        self._session_personas: Dict[str, str] = {}  # session_id -> persona_id
+        self._retired_personas: Dict[str, Persona] = {}
         self.intent_matchers = {}
         self.blacklist = self.config.get("persona_blacklist") or []
         self.load_personas(self.config.get("personas_path"))
@@ -335,7 +340,9 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
         sess = SessionManager.get(message)
         # prioritize explicitly requested persona via message.data (eg, summon intent)
         if message and message.data.get("persona"):
-            persona = self.match_persona(message.data.get("persona"))
+            persona = message.data["persona"]
+            if self._persona_for(persona, sess) is None:
+                persona = self.match_persona(persona)
             if persona:
                 return persona
         # session-resident persona_id is authoritative (OVOS-PERSONA-1 §3)
@@ -348,6 +355,36 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
         if self.default_persona and include_default:
             return self.default_persona
         return None
+
+    def _persona_for(self, persona_id: Optional[str], sess: Session) -> Optional[Persona]:
+        """
+        The persona that serves ``persona_id`` in ``sess``, or ``None``.
+
+        A deregistered persona serves only the sessions that were using it when
+        it was deregistered (OVOS-PERSONA-1 §9).
+        """
+        # one lookup: a deregister on the bus thread can run at any time
+        persona = self.personas.get(persona_id)
+        if persona is None and self._session_personas.get(sess.session_id) == persona_id:
+            persona = self._retired_personas.get(persona_id)
+        return persona
+
+    def _track_session(self, sess: Session, persona_id: Optional[str]) -> None:
+        """
+        Remember that ``sess`` uses ``persona_id``; ``None`` when it uses no persona.
+
+        A persona this service does not serve in ``sess`` is not remembered, so
+        a session that starts to carry a deregistered ``persona_id`` is declined.
+        A deregistered persona is dropped with the last session that uses it.
+        """
+        if self._persona_for(persona_id, sess) is not None:
+            previous = self._session_personas.get(sess.session_id)
+            self._session_personas[sess.session_id] = persona_id
+        else:
+            previous = self._session_personas.pop(sess.session_id, None)
+        if previous in self._retired_personas and \
+                previous not in list(self._session_personas.values()):
+            self._retired_personas.pop(previous, None)
 
     @staticmethod
     def _with_persona_id(sess: Session, persona_id: Optional[str]) -> Session:
@@ -458,17 +495,26 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
             persona (dict): Persona configuration dictionary used to construct the Persona instance.
         """
         self.personas[name] = Persona(name, persona)
+        self._retired_personas.pop(name, None)
+
+    def _retire_persona(self, name: str) -> None:
+        """Take ``name`` out of the registry; the sessions that use it keep it (OVOS-PERSONA-1 §9)."""
+        if name in list(self._session_personas.values()):
+            self._retired_personas[name] = self.personas[name]
+        self.personas.pop(name, None)
 
     def deregister_persona(self, name):
         """
         Deregister a persona by name, removing it from the service's registry if found.
+
+        Sessions that use the persona keep it until they dismiss it.
         
         Parameters:
             name (str): Exact or partial persona name to remove; the input will be resolved to a registered persona (fuzzy/case-insensitive match) before removal.
         """
         name = self.match_persona(name) or ""
         if name in self.personas:
-            self.personas.pop(name)
+            self._retire_persona(name)
 
     def query(self, utterance: str, persona_id: str, sess: Session = None,
               lang: Optional[str] = None) -> Iterable[str]:
@@ -477,7 +523,8 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
 
         Parameters:
             utterance (str): the question.
-            persona_id (str): a registered persona name.
+            persona_id (str): a registered persona name, or a deregistered one
+                that ``sess`` still uses.
             sess (Session): the session asking; the current one when omitted.
             lang (str): the language of the utterance; the session language when omitted.
 
@@ -490,7 +537,7 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
         lang = lang or sess.lang
         LOG.debug(f"Persona query ({lang}): {persona_id} - \"{utterance}\"")
         # a deregister on the bus thread can remove it after the caller checked
-        persona: Optional[Persona] = self.personas.get(persona_id)
+        persona = self._persona_for(persona_id, sess)
         if persona is None:
             LOG.debug(f"Unsupported persona_id, no answer: {persona_id}")
             return iter(())
@@ -529,6 +576,7 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
         lang = standardize_lang(lang)
         sess = SessionManager.get(message)
         active_persona = self.get_active_persona(message, include_default=False)
+        self._track_session(sess, active_persona)
         if active_persona and self.voc_match(utterances[0], "Release", lang):
             # OVOS-PERSONA-1 §6: dismiss clears session.persona_id via
             # Match.updated_session
@@ -592,7 +640,7 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
             # OVOS-PERSONA-1 §7.1 route 2: active-persona catch-all. No embedded
             # command was detected, so consult session.persona_id.
             if active_persona:
-                if active_persona not in self.personas:
+                if self._persona_for(active_persona, sess) is None:
                     # §7.1 MUST: persona_id set to a value this plugin does NOT
                     # support -> return None (let another stage / fallback handle it)
                     LOG.debug(f"Unsupported persona_id, declining: {active_persona}")
@@ -624,6 +672,7 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
 
         sess = SessionManager.get(message)
         active_persona = self.get_active_persona(message, include_default=False)
+        self._track_session(sess, active_persona)
         if active_persona and self.voc_match(utterances[0], "Release", lang):
             # OVOS-PERSONA-1 §6: clear session.persona_id on dismiss
             return IntentHandlerMatch(match_type='persona:release',
@@ -763,17 +812,17 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
                 - data["utterance"]: the user's utterance text, sent to the persona when no query is present.
                 - optional data["lang"]: language code to use for the query; falls back to the context, then the session language.
         """
-        if not self.personas:
-            self.speak_dialog("no_personas")
-            return
-
+        sess = SessionManager.get(message)
         persona_id = self.get_active_persona(message, include_default=True)
-        if persona_id not in self.personas:
+        persona = self._persona_for(persona_id, sess)
+        if persona is None:
+            if not self.personas:
+                self.speak_dialog("no_personas")
+                return
             self.speak_dialog("unknown_persona", {"persona": persona_id})
             self.handle_persona_list()
             return
 
-        sess = SessionManager.get(message)
         utt = message.data.get("query") or message.data["utterance"]
 
         answers = []
@@ -789,7 +838,7 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
         if answers:
             try:
                 # joined text is cleaned again, as in handle_oob_query
-                self.personas[persona_id].remember(utt, strip_markup(" ".join(answers)), sess)
+                persona.remember(utt, strip_markup(" ".join(answers)), sess)
             except Exception as e:
                 LOG.error(f"Persona {persona_id} could not record the exchange: {e!r}")
         else:
@@ -820,6 +869,7 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
             # session mutation (§8.2) and keep the legacy cache in sync
             sess.persona_id = persona
             self.active_personas[sess.session_id] = persona
+            self._track_session(sess, persona)
             self.speak_dialog("activated_persona", {"persona": persona})
             # OVOS-PERSONA-1 §11: best-effort activation broadcast
             self.bus.emit(message.forward("ovos.persona.activated",
@@ -849,6 +899,7 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
         sess.persona_id = None
         if sess.session_id in self.active_personas:
             self.active_personas.pop(sess.session_id)
+        self._track_session(sess, None)
         # OVOS-PERSONA-1 §11: best-effort dismiss broadcast
         self.bus.emit(message.forward("ovos.persona.dismissed",
                                       {"persona_id": active_persona,
@@ -981,13 +1032,14 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
         ``{persona_id, deregistered}``.
 
         Only the persona with exactly that name (ignoring case) is removed: over
-        the bus a near match is never good enough to delete. Sessions that have
-        it active keep their ``persona_id``; it simply no longer answers.
+        the bus a near match is never good enough to delete. It is not listed and
+        cannot be summoned any more. Sessions that have it active are served
+        until they dismiss it (OVOS-PERSONA-1 §9).
         """
         persona_id = str(message.data.get("persona_id") or "").strip()
         name = next((n for n in list(self.personas) if n.casefold() == persona_id.casefold()), None)
         if name is not None:
-            self.personas.pop(name, None)
+            self._retire_persona(name)
             LOG.info(f"Deregistered persona: {name}")
         self.bus.emit(message.reply("ovos.persona.deregister.response",
                                     {"persona_id": persona_id, "deregistered": name is not None}))

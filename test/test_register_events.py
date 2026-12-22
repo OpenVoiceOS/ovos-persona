@@ -143,10 +143,6 @@ def answering(svc, name, answer):
     svc.personas[name].stream = lambda *args, **kwargs: iter([answer])
 
 
-NOT_SERVED = pytest.mark.xfail(strict=True, raises=AssertionError, reason="ovos-persona#273")
-
-
-@NOT_SERVED
 def test_deregistered_persona_keeps_serving_its_active_sessions(svc):
     answering(svc, "The house", "I am the house.")
     assert match(svc, "s-active", "The house") is not None
@@ -158,7 +154,6 @@ def test_deregistered_persona_keeps_serving_its_active_sessions(svc):
     assert spoken(svc, dispatch) == ["I am the house."]
 
 
-@NOT_SERVED
 def test_a_persona_with_a_similar_name_does_not_take_over(svc):
     answering(svc, "The house", "I am the house.")
     answering(svc, "The cook", "I am the cook.")
@@ -169,7 +164,6 @@ def test_a_persona_with_a_similar_name_does_not_take_over(svc):
     assert spoken(svc, dispatch) == ["I am the house."]
 
 
-@NOT_SERVED
 def test_the_last_persona_keeps_serving_after_it_is_deregistered(svc):
     svc.personas["Alice"].stream = lambda *args, **kwargs: iter(["I am Alice."])
     match(svc, "s-last", "Alice")
@@ -180,7 +174,6 @@ def test_the_last_persona_keeps_serving_after_it_is_deregistered(svc):
     assert spoken(svc, dispatch) == ["I am Alice."]
 
 
-@NOT_SERVED
 def test_a_session_that_only_summoned_the_persona_is_served(svc):
     answering(svc, "The house", "I am the house.")
     svc.bus.emit(session_message("s-summoned", "The house", "persona:summon", {"persona": "The house"}))
@@ -188,7 +181,6 @@ def test_a_session_that_only_summoned_the_persona_is_served(svc):
     assert match(svc, "s-summoned", "The house") is not None
 
 
-@NOT_SERVED
 def test_the_python_api_keeps_active_sessions_too(svc):
     answering(svc, "The house", "I am the house.")
     match(svc, "s-api", "The house")
