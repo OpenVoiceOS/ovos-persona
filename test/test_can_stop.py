@@ -9,7 +9,6 @@ import os
 import tempfile
 from types import SimpleNamespace
 
-import pytest
 from ovos_bus_client.message import Message
 from ovos_bus_client.session import Session
 from ovos_utils.fakebus import FakeBus
@@ -65,14 +64,12 @@ def test_an_answered_query_has_nothing_to_stop():
     assert svc.can_stop(ping) is False
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="ovos-persona#145")
 def test_a_failed_memory_read_leaves_nothing_to_stop():
     svc = _service()
     svc.personas["Alice"].memory = SimpleNamespace(build_conversation_context=_raise)
     assert svc.can_stop(_ask(svc, "s-memory")) is False
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="ovos-persona#145")
 def test_a_failed_speak_leaves_nothing_to_stop():
     svc = _service()
     svc.speak = _raise
