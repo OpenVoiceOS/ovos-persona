@@ -105,13 +105,15 @@ An answer is text from a language model, a web page or another handler. `Persona
 
 Other writing is unchanged, including comparisons such as `a < b`. A piece that ends inside a tag or an entity waits for the next one, for at most 16 pieces or 500 characters.
 
-`Persona.stream()`, `Persona.chat()` and `QuestionSolversService` return what the handler wrote. Code that speaks their output can call `strip_markup()` or `strip_markup_stream()`; code that joins the pieces of a stream cleans the result once more.
+The markup is removed after the [dialog transformers](defining-personas.md#dialog-transformers) of the persona, so markup that a transformer adds is removed too.
+
+`Persona.stream()`, `Persona.chat()` and `QuestionSolversService` return the answer with its markup. Code that speaks their output can call `strip_markup()` or `strip_markup_stream()`; code that joins the pieces of a stream cleans the result once more.
 
 ---
 
 ## Memory Integration
 
-`handle_persona_query` records the exchange it handled. When the answer is complete, it calls `Persona.remember(utterance, answer, sess)` on the persona that answered. This is one `update_history` call with the user message and the assistant message, keyed by the `session_id` of the query message. The answer is the spoken sentences joined with a space.
+`handle_persona_query` records the exchange it handled. When the answer is complete, it calls `Persona.remember(utterance, answer, sess)` on the persona that answered. This is one `update_history` call with the user message and the assistant message, keyed by the `session_id` of the query message. The answer is the spoken sentences joined with a space, after the dialog transformers of the persona.
 
 The service does not listen to `recognizer_loop:utterance` or `speak`. The memory of a persona holds only the exchanges that persona answered. A reply from a skill, or a turn with another persona, never enters it. An answer that the user stopped, and a query that produced no answer, are not recorded. `PersonaService.query()` and the `ovos.persona.query` out-of-band request do not record.
 

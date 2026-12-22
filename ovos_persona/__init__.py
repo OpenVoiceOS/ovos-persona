@@ -20,6 +20,7 @@ from ovos_plugin_manager.persona import find_persona_plugins
 from ovos_plugin_manager.solvers import find_question_solver_plugins
 from ovos_plugin_manager.templates.agents import MessageRole, AgentMessage, AgentContextManager
 from ovos_plugin_manager.templates.pipeline import ConfidenceMatcherPipeline, IntentHandlerMatch
+from ovos_plugin_manager.transformer_services import DialogTransformersService
 from ovos_plugin_manager.agents import load_memory_plugin
 from ovos_utils.fakebus import FakeBus
 from ovos_utils.list_utils import flatten_list
@@ -48,7 +49,7 @@ except ImportError:
 
 
 class Persona:
-    def __init__(self, name, config, blacklist=None):
+    def __init__(self, name, config, blacklist=None, bus=None):
         blacklist = blacklist or []
         self.name = name
         self.config = config
@@ -80,6 +81,13 @@ class Persona:
                 plugs[plug_name] = config.get(plug_name) or {"enabled": True}
 
         self.solvers = QuestionSolversService(config=plugs, sort_order=plugin_order)
+
+        # same shape as the mycroft.conf section, loaded for this persona only
+        transformers = config.get("dialog_transformers") or {}
+        if not isinstance(transformers, dict):
+            raise ValueError("'dialog_transformers' must map plugin names to their configuration")
+        self.dialog_transformers = DialogTransformersService(
+            bus=bus, config={"dialog_transformers": transformers}) if transformers else None
 
     def __repr__(self):
         return f"Persona({self.name}:{list(self.solvers.loaded_modules.keys())})"
@@ -158,19 +166,35 @@ class Persona:
              AgentMessage(MessageRole.ASSISTANT, answer)],
             sess.session_id)
 
+    def _transform_dialog(self, text: Optional[str], sess: Session, lang: str) -> Optional[str]:
+        """Rewrite ``text`` with the dialog transformers of this persona.
+
+        Each call gets a new context with a copy of the session. The context
+        that the transformers return is dropped: only text leaves the persona.
+        """
+        if self.dialog_transformers is None or not text or not text.strip():
+            return text
+        text, _ = self.dialog_transformers.transform(
+            text, context={"session": sess.serialize(), "lang": lang})
+        return text
+
     def chat(self, messages: List[AgentMessage], sess: Session,
              lang: Optional[str] = None) -> str:
-        return self.solvers.chat_completion(messages,
-                                            session_id=sess.session_id,
-                                            lang=lang or sess.lang,
-                                            units=sess.system_unit)
+        lang = lang or sess.lang
+        answer = self.solvers.chat_completion(messages,
+                                              session_id=sess.session_id,
+                                              lang=lang,
+                                              units=sess.system_unit)
+        return self._transform_dialog(answer, sess, lang)
 
     def stream(self, messages: List[AgentMessage], sess: Session,
                lang: Optional[str] = None) -> Iterable[str]:
-        return self.solvers.stream_completion(messages,
-                                              session_id=sess.session_id,
-                                              lang=lang or sess.lang,
-                                              units=sess.system_unit)
+        lang = lang or sess.lang
+        pieces = self.solvers.stream_completion(messages,
+                                                session_id=sess.session_id,
+                                                lang=lang,
+                                                units=sess.system_unit)
+        return (self._transform_dialog(piece, sess, lang) for piece in pieces)
 
 
 class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
@@ -429,7 +453,7 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
             name = persona.get("name", name)
             LOG.info(f"Found persona (user defined): {name}")
             try:
-                self.personas[name] = Persona(name, persona)
+                self.personas[name] = Persona(name, persona, bus=self.bus)
             except Exception as e:
                 LOG.error(f"Failed to load '{name}': {e}")
 
@@ -445,7 +469,7 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
                 continue
             LOG.info(f"Found persona (provided via plugin): {name}")
             try:
-                self.personas[name] = Persona(name, persona)
+                self.personas[name] = Persona(name, persona, bus=self.bus)
             except Exception as e:
                 LOG.error(f"Failed to load '{name}': {e}")
 
@@ -457,7 +481,7 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
             name (str): Identifier for the persona.
             persona (dict): Persona configuration dictionary used to construct the Persona instance.
         """
-        self.personas[name] = Persona(name, persona)
+        self.personas[name] = Persona(name, persona, bus=self.bus)
 
     def deregister_persona(self, name):
         """
@@ -483,8 +507,8 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
 
         Returns:
             Iterable[str]: the pieces of the answer with their markup removed
-            (see ``ovos_persona.markup``). ``Persona.stream`` returns them as
-            the handler wrote them.
+            (see ``ovos_persona.markup``). ``Persona.stream`` returns them with
+            the markup.
         """
         sess = sess or SessionManager.get()
         lang = lang or sess.lang

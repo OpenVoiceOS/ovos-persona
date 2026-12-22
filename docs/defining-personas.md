@@ -66,6 +66,7 @@ The filename (without `.json`) is used as the persona name unless the JSON provi
 | `handlers` | `List[str]` | **Yes** | Ordered list of utterance handler plugin entry point names |
 | `solvers` | `List[str]` | No | Alias for `handlers` |
 | `memory_module` | `str` | No | Memory plugin entry point name. Default: `ovos-agents-short-term-memory-plugin`. Set to `null` to disable. |
+| `dialog_transformers` | `dict` | No | Dialog transformer plugins that rewrite the answers of this persona. See [Dialog Transformers](#dialog-transformers). |
 | `<plugin_name>` | `dict` | No | Per-plugin config dict, passed directly to the plugin constructor |
 
 At least one entry in `handlers` / `solvers` is required. If a listed handler is not installed, loading the persona will fail with `ImportError`.
@@ -103,6 +104,45 @@ my-persona-plugin = "my_package:my_persona_config"
 Where `my_persona_config` is a `dict` with the same structure as the JSON format above.
 
 Plugin personas are loaded after user JSON files. If a user file with the same name exists, the plugin persona is silently ignored. All plugin personas can be disabled with `ignore_plugin_personas: true` in config.
+
+---
+
+## Dialog Transformers
+
+A dialog transformer is an `opm.transformer.dialog` plugin that rewrites text before it is spoken. The `dialog_transformers` section of `mycroft.conf` applies to all speech of the device. The same section in a persona applies only to the answers of that persona:
+
+```json
+{
+  "name": "Pirate",
+  "handlers": ["ovos-chat-openai-plugin"],
+  "ovos-chat-openai-plugin": {
+    "api_url": "http://localhost:8080/v1",
+    "key": "sk-none",
+    "model": "my-model"
+  },
+  "dialog_transformers": {
+    "ovos-dialog-transformer-openai-plugin": {
+      "api_url": "http://localhost:8080/v1",
+      "key": "sk-none",
+      "model": "my-model",
+      "rewrite_prompt": "Rewrite the text as a pirate would say it"
+    }
+  }
+}
+```
+
+The section has the same shape as in `mycroft.conf`:
+
+- Each key is a plugin name and each value is the configuration of that plugin. A list of names is refused, and the persona does not load.
+- `"active": false` in the configuration of a plugin turns it off.
+- The plugins run in ascending `priority`. An `"order"` list of plugin names replaces the priorities, and a plugin that is not in the list does not run.
+- An empty configuration (`{}`) makes the plugin read its own configuration from the `dialog_transformers` section of `mycroft.conf`.
+
+Each persona loads its own plugin instances. Two personas can use different plugins, or the same plugin with different configurations. A persona without the section does not rewrite its answers.
+
+The two sections are independent. On a device, `ovos-audio` runs the plugins of `mycroft.conf` on the text that the persona already rewrote. To use a rewriter for one persona only, remove it from `mycroft.conf`.
+
+If a plugin is not installed or its constructor fails, the persona loads without it, and the log shows the problem. If a plugin fails on a sentence, the sentence goes to the next plugin unchanged.
 
 ---
 
