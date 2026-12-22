@@ -100,6 +100,7 @@ ovos_persona/
       "personas_path": "~/.config/ovos_persona",
       "default_persona": "MyChatBot",
       "handle_fallback": false,
+      "fallback_notice": false,
       "ignore_plugin_personas": false,
       "persona_blacklist": [],
       "min_intent_confidence": 0.6,
@@ -114,6 +115,7 @@ ovos_persona/
 | `personas_path` | XDG config `ovos_persona/` | Directory for user-defined persona JSON files |
 | `default_persona` | first loaded | Persona to use when none is active |
 | `handle_fallback` | `false` | If `true`, route all unmatched utterances to the default persona |
+| `fallback_notice` | `false` | If `true`, say which persona is asked before each fallback answer. See [Fallback Notice](persona-service.md#fallback-notice) |
 | `ignore_plugin_personas` | `false` | If `true`, only load user-defined JSON personas |
 | `persona_blacklist` | `[]` | Persona names (or plugin names) to skip when loading |
 | `min_intent_confidence` | `0.6` | Minimum padatious score to act on an intent match |

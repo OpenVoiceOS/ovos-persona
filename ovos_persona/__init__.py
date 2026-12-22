@@ -708,18 +708,23 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
             return match
 
         persona = self.get_active_persona(message, include_default=False)
+        notice = {}
         if not persona and self.config.get("handle_fallback"):
             # read default persona from session/config
             persona = self.get_active_persona(message, include_default=True)
             if not persona:
                 LOG.error("configured default persona is invalid, can't handle utterance")
+            if self.config.get("fallback_notice"):
+                # the handler cannot tell a fallback from an active persona
+                notice = {"fallback_notice": True}
 
         # always matches! use as last resort in pipeline
         if persona:
             return IntentHandlerMatch(match_type='persona:query',
                                       match_data={"utterance": utterances[0],
                                                   "lang": lang,
-                                                  "persona": persona},
+                                                  "persona": persona,
+                                                  **notice},
                                       skill_id="persona.openvoiceos",
                                       utterance=utterances[0])
 
@@ -751,6 +756,14 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
         for persona in list(self.personas):
             self.speak(persona)
 
+    def _speak_fallback_notice(self, persona_id: str) -> None:
+        """Say that ``persona_id`` answers as fallback, in a language that has the dialog."""
+        renderer = self.dialog_renderer
+        if renderer and "fallback_notice" in renderer.templates:
+            self.speak_dialog("fallback_notice", {"persona": persona_id})
+        else:  # speak_dialog would say the name of the dialog
+            LOG.warning(f"no 'fallback_notice' dialog for {self.lang}, the notice is not spoken")
+
     def handle_persona_query(self, message):
         """
         Handle a persona query message by running the utterance against the resolved active persona and speaking streamed responses.
@@ -762,6 +775,7 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
                 - data["query"]: the question to send to the persona, when the user named the persona in the utterance.
                 - data["utterance"]: the user's utterance text, sent to the persona when no query is present.
                 - optional data["lang"]: language code to use for the query; falls back to the context, then the session language.
+                - optional data["fallback_notice"]: true to speak the "fallback_notice" dialog once, before the persona is asked.
         """
         if not self.personas:
             self.speak_dialog("no_personas")
@@ -775,6 +789,9 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
 
         sess = SessionManager.get(message)
         utt = message.data.get("query") or message.data["utterance"]
+
+        if message.data.get("fallback_notice"):
+            self._speak_fallback_notice(persona_id)
 
         answers = []
         self._active_sessions[sess.session_id] = True

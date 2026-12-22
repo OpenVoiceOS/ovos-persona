@@ -72,6 +72,44 @@ Routes directly to the active persona (or default persona if `handle_fallback: t
 
 ---
 
+## Fallback Notice
+
+With `handle_fallback: true`, the default persona answers an utterance that nothing else claimed. The user hears no difference between that answer and the answer of a skill. Set `fallback_notice` to announce it:
+
+```json
+{
+  "intents": {
+    "persona": {
+      "handle_fallback": true,
+      "default_persona": "My Local LLM",
+      "fallback_notice": true
+    }
+  }
+}
+```
+
+The service then speaks the `fallback_notice` dialog, for example "Let me ask My Local LLM". It speaks the dialog one time for each fallback question, before it asks the persona. A slow persona does not delay the notice. If the persona gives no answer, the `persona_error` dialog follows the notice.
+
+There is no notice in these cases:
+
+- The session has an active persona.
+- The user asks a persona by name.
+- The question arrives as `ovos.persona.query`, or a program calls `PersonaService.query()`.
+
+The notice is not part of the answer, so the memory of the persona does not record it.
+
+### Change the Text
+
+A dialog file of the user replaces the text. Write one sentence on each line of `~/.local/share/mycroft/resources/persona.openvoiceos/<lang>/fallback_notice.dialog`. The service speaks one of the lines. `{persona}` is the name of the persona:
+
+```
+{persona} is an AI and can be wrong.
+```
+
+Restart the service after a change to the file or to the option. A language without this dialog gets the answer without a notice, and the log shows a warning. The same file adds the notice to that language.
+
+---
+
 ## Persona Name Fuzzy Matching
 
 ```python
@@ -140,7 +178,7 @@ Templates use bracket expansion (`[word1|word2]`). Training uses padatious when 
 
 | Event | Handler | Description |
 |---|---|---|
-| `persona:query` | `handle_persona_query` | Send the question to the persona and speak the result. The question is `data.query` when the user named the persona, else `data.utterance` |
+| `persona:query` | `handle_persona_query` | Send the question to the persona and speak the result. The question is `data.query` when the user named the persona, else `data.utterance`. With `data.fallback_notice` true, the notice comes first. The key is present only for a fallback with the option on |
 | `persona:summon` | `handle_persona_summon` | Set active persona |
 | `persona:list` | `handle_persona_list` | Speak all persona names |
 | `persona:check` | `handle_persona_check` | Speak currently active persona |
@@ -164,6 +202,7 @@ All speech output uses `self.speak()` / `self.speak_dialog()` from `OVOSAbstract
 | `no_personas` | No personas are loaded |
 | `list_personas` | Prefix before listing persona names |
 | `persona_error` | Persona failed to produce an answer |
+| `fallback_notice` | Before a fallback answer, if `fallback_notice` is `true` |
 
 ---
 [Home](index.md) · [Persona →](persona.md)
