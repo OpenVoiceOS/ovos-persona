@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.9.4a4](https://github.com/OpenVoiceOS/ovos-persona/tree/0.9.4a4) (2026-12-23)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.9.4a3...0.9.4a4)
+
+**Merged pull requests:**
+
+- docs: repair the quick start and stale persona references [\#272](https://github.com/OpenVoiceOS/ovos-persona/pull/272) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.9.4a3](https://github.com/OpenVoiceOS/ovos-persona/tree/0.9.4a3) (2026-12-23)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.9.4a2...0.9.4a3)
@@ -346,10 +354,6 @@
 ## [0.8.0a2](https://github.com/OpenVoiceOS/ovos-persona/tree/0.8.0a2) (2026-06-13)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.8.0a1...0.8.0a2)
-
-**Merged pull requests:**
-
-- chore: drop gitlocalize translations/ + sync script + scratch noise [\#166](https://github.com/OpenVoiceOS/ovos-persona/pull/166) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [0.8.0a1](https://github.com/OpenVoiceOS/ovos-persona/tree/0.8.0a1) (2026-06-13)
 
