@@ -1,8 +1,8 @@
 # Changelog
 
-## [0.10.2a1](https://github.com/OpenVoiceOS/ovos-persona/tree/0.10.2a1) (2026-12-23)
+## [0.10.3a1](https://github.com/OpenVoiceOS/ovos-persona/tree/0.10.3a1) (2026-12-23)
 
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.10.0a1...0.10.2a1)
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.10.0a1...0.10.3a1)
 
 **Merged pull requests:**
 
