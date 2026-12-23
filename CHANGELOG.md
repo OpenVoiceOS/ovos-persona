@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.9.4a3](https://github.com/OpenVoiceOS/ovos-persona/tree/0.9.4a3) (2026-12-23)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.9.4a2...0.9.4a3)
+
+**Merged pull requests:**
+
+- test: cover the OVOS-PERSONA-1 clauses on stop, the registry and fallback [\#291](https://github.com/OpenVoiceOS/ovos-persona/pull/291) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.9.4a2](https://github.com/OpenVoiceOS/ovos-persona/tree/0.9.4a2) (2026-12-23)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.9.4a1...0.9.4a2)
@@ -353,15 +361,15 @@
 
 ## [0.7.5a1](https://github.com/OpenVoiceOS/ovos-persona/tree/0.7.5a1) (2026-06-05)
 
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.7.4a4...0.7.5a1)
-
-## [0.7.4a4](https://github.com/OpenVoiceOS/ovos-persona/tree/0.7.4a4) (2026-03-29)
-
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.7.4a5...0.7.4a4)
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.7.4a5...0.7.5a1)
 
 ## [0.7.4a5](https://github.com/OpenVoiceOS/ovos-persona/tree/0.7.4a5) (2026-03-29)
 
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.7.4a3...0.7.4a5)
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.7.4a4...0.7.4a5)
+
+## [0.7.4a4](https://github.com/OpenVoiceOS/ovos-persona/tree/0.7.4a4) (2026-03-29)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.7.4a3...0.7.4a4)
 
 ## [0.7.4a3](https://github.com/OpenVoiceOS/ovos-persona/tree/0.7.4a3) (2026-03-29)
 
