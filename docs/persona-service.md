@@ -14,10 +14,10 @@ from ovos_persona import PersonaService
 svc = PersonaService(bus=bus, config=config)
 ```
 
-`config` is read from `mycroft.conf["intents"]["persona"]` if not provided.
+`ovos-core` passes the section `intents.ovos-persona-pipeline-plugin` of `mycroft.conf` as `config`. When `config` is empty or not given, the service reads the section `intents.persona`.
 
 On construction:
-1. Loads personas from `personas_path` (user JSON files) and from plugin entry points (`opm.persona`)
+1. Loads personas from `personas_path` (user JSON files) and from plugin entry points (`opm.plugin.persona`)
 2. Trains padatious/padacioso intent matchers for all configured languages
 3. Registers bus event handlers
 
@@ -33,9 +33,9 @@ Two sources are merged, with user files taking priority:
 
 1. **User-defined JSON files**: all `.json` files in `personas_path` (default: `~/.config/ovos_persona/`). If the JSON has a `"name"` field, it is used as the persona name. Otherwise the filename (without `.json`) is used.
 
-2. **Plugin personas**: discovered through `find_persona_plugins()` (entry point group `opm.persona`). Skipped if `ignore_plugin_personas: true`, or if a user file with the same name was already loaded.
+2. **Plugin personas**: discovered through `find_persona_plugins()` (entry point group `opm.plugin.persona`). Skipped if `ignore_plugin_personas: true`, or if a user file with the same name was already loaded.
 
-Personas in `persona_blacklist` are silently skipped from both sources.
+`persona_blacklist` skips personas from both sources. It compares the file name without `.json` for a user persona, and the entry point name for a plugin persona. It does not check the `name` field ([#271](https://github.com/OpenVoiceOS/ovos-persona/issues/271)).
 
 ```python
 # Register/remove at runtime
@@ -68,17 +68,46 @@ Adapt-like keyword fallback for when padatious confidence is insufficient. Check
 
 ### `match_low(utterances, lang, message)`
 
-Routes directly to the active persona (or default persona if `handle_fallback: true`). It returns `None` when the active `persona_id` is not a loaded persona. Use it as a last-resort stage only.
+Routes directly to the active persona (or default persona if `handle_fallback: true`). It tries `match_medium` first. It returns `None` when the active `persona_id` of the session is not a loaded persona. It also returns `None` when there is no active persona and `handle_fallback` gives no default persona. Otherwise it matches every utterance, so use it as a last-resort stage only.
 
 ---
 
 ## Persona Name Fuzzy Matching
 
 ```python
-svc.get_persona("ChatGPT")   # → closest registered persona name
+svc.match_persona("ChatGPT")   # → closest registered persona name
 ```
 
-An exact persona name wins first, then a name that differs only in letter case. Otherwise the match uses `MatchStrategy.PARTIAL_TOKEN_SET_RATIO` with a minimum score of `0.7`. When two names share the best score, the one with the higher `MatchStrategy.TOKEN_SET_RATIO` score wins. Returns `None` if no persona is close enough. Falls back to the active persona or default persona when `persona` is empty.
+An exact persona name wins first, then a name that differs only in letter case. Otherwise the match uses `MatchStrategy.PARTIAL_TOKEN_SET_RATIO` with a minimum score of `0.7`. When two names share the best score, the one with the higher `MatchStrategy.TOKEN_SET_RATIO` score wins. Returns `None` if no persona is close enough or the name is empty.
+
+---
+
+## Change the Default Persona While Running
+
+Write the name of a loaded persona to `default_persona` in the persona section of the device configuration. The next utterance uses it. A restart is not necessary.
+
+```json
+{"intents": {"persona": {"default_persona": "Bob"}}}
+```
+
+`PersonaService.default_persona` reads the option each time. It uses the section `intents.ovos-persona-pipeline-plugin`. When that section is absent or empty, it uses `intents.persona`.
+
+The value arrives through `ovos-config`:
+
+| Change | Applies in |
+|---|---|
+| Edit of a watched configuration file, for example `mycroft.conf` or `runtime.conf` | `ovos-core`, which starts the file watcher |
+| `configuration.patch` on the bus | A process that calls `Configuration.set_config_update_handlers(bus)`. `ovos-core` does not call it |
+
+A `configuration.patch` payload replaces the whole `intents` key of earlier patches. Send the complete value of that key.
+
+These rules apply:
+
+- A session with a `persona_id` keeps its persona. Only a session without one gets the new default.
+- A name that matches no loaded persona gives no default persona. The service does not use a different persona in its place.
+- The service reads the persona files at startup only. Send `ovos.persona.register` to add a persona while the service runs.
+- Restart the service after a change to another option in the section, `handle_fallback` included.
+- A `PersonaService` that gets its own `config` dictionary from an embedding program uses that dictionary. It ignores the device configuration.
 
 ---
 

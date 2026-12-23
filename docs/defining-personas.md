@@ -1,6 +1,6 @@
 # Defining Personas
 
-Personas can be defined in two ways: as JSON files placed in the persona config directory, or as Python packages that register an `opm.persona` entry point.
+Personas can be defined in two ways: as JSON files placed in the persona config directory, or as Python packages that register an `opm.plugin.persona` entry point.
 
 ---
 
@@ -68,7 +68,7 @@ The filename (without `.json`) is used as the persona name unless the JSON provi
 | `memory_module` | `str` | No | Memory plugin entry point name. Default: `ovos-agents-short-term-memory-plugin`. Set to `null` to disable. |
 | `<plugin_name>` | `dict` | No | Per-plugin config dict, passed directly to the plugin constructor |
 
-At least one entry in `handlers` / `solvers` is required. If a listed handler is not installed, loading the persona will fail with `ImportError`.
+At least one entry in `handlers` / `solvers` is required. If a listed handler is not installed, the constructor raises `ImportError`. The service logs the error and does not load the persona.
 
 ---
 
@@ -78,9 +78,9 @@ The `handlers` list may include plugins from any of these entry point groups:
 
 | Entry point group | Example plugin | Description |
 |---|---|---|
-| `opm.solver.question` | `ovos-solver-rivescript-plugin` | Q&A, answers single questions, no chat history |
+| `opm.solver.question` | none | Q&A, answers single questions, no chat history |
 | `opm.solver.chat` | none | Chat solver with history support |
-| `opm.agents.chat` | `ovos-chat-openai-plugin` | Full LLM chat engine |
+| `opm.agents.chat` | `ovos-chat-openai-plugin`, `ovos-solver-rivescript-plugin`, `ovos-solver-failure-plugin` | Chat engine: an LLM, a scripted chatbot or a fixed answer |
 | `opm.agents.chat.multimodal` | none | Multimodal LLM engine |
 | `opm.agents.retrieval` | `ovos-wolfram-alpha-plugin`, `ovos-wikipedia-plugin` | RAG retrieval engine, answers directly with no LLM in front of it |
 | `opm.agents.retrieval.documents` | none | Document indexer for RAG |
@@ -92,17 +92,17 @@ Plugins are tried in the order listed in `handlers`. The first handler that retu
 
 ## Plugin Personas (Entry Points)
 
-Python packages can ship pre-defined personas via the `opm.persona` entry point group:
+Python packages can ship pre-defined personas via the `opm.plugin.persona` entry point group:
 
 ```toml
 # pyproject.toml
-[project.entry-points."opm.persona"]
-my-persona-plugin = "my_package:my_persona_config"
+[project.entry-points."opm.plugin.persona"]
+"My Persona" = "my_package:my_persona_config"
 ```
 
-Where `my_persona_config` is a `dict` with the same structure as the JSON format above.
+Where `my_persona_config` is a `dict` with the same structure as the JSON format above. The entry point name is the persona name. The service does not read the `name` field of a plugin persona.
 
-Plugin personas are loaded after user JSON files. If a user file with the same name exists, the plugin persona is silently ignored. All plugin personas can be disabled with `ignore_plugin_personas: true` in config.
+Plugin personas are loaded after user JSON files. If a user file with the same name exists, the service ignores the plugin persona. All plugin personas can be disabled with `ignore_plugin_personas: true` in config.
 
 ---
 

@@ -194,6 +194,9 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
         """
         bus = bus or FakeBus()
         config = config or Configuration().get("intents", {}).get("persona", {})
+        # the pipeline loader passes the device section as ``config``; any other
+        # dict comes from an embedder and is not tied to the device configuration
+        self._follows_device_config = config == self._device_config()
         OVOSAbstractApplication.__init__(self, bus=bus, skill_id="persona.openvoiceos",
                                          resources_dir=f"{dirname(__file__)}")
         ConfidenceMatcherPipeline.__init__(self, bus=bus, config=config)
@@ -292,17 +295,26 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
                 self.intent_matchers[lang].instantiate_from_disk()
                 self.intent_matchers[lang].train()
 
+    @staticmethod
+    def _device_config() -> Dict:
+        """The persona section of the device configuration, as it is right now."""
+        intents = Configuration().get("intents") or {}
+        return intents.get("ovos-persona-pipeline-plugin") or intents.get("persona") or {}
+
     @property
     def default_persona(self) -> Optional[str]:
         """
         Determine the default persona name for this service.
         
         If a `default_persona` is configured, returns the best-matching loaded persona name. If no configuration is present but personas are loaded, returns the first loaded persona name. Returns `None` when no persona can be resolved.
+
+        A service that runs on the device configuration reads the option each time, so a change applies without a restart.
         
         Returns:
             Optional[str]: The resolved persona name, or `None` if no personas are available.
         """
-        persona = self.config.get("default_persona")
+        config = self._device_config() if self._follows_device_config else self.config
+        persona = config.get("default_persona")
         if persona: # match config against loaded personas
             persona = self.match_persona(persona)
         elif self.personas:
@@ -345,9 +357,7 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
         if sess.session_id in self.active_personas:
             return self.active_personas[sess.session_id]
         # default persona from config
-        if self.default_persona and include_default:
-            return self.default_persona
-        return None
+        return self.default_persona if include_default else None
 
     @staticmethod
     def _with_persona_id(sess: Session, persona_id: Optional[str]) -> Session:
