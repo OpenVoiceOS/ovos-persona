@@ -182,17 +182,30 @@ bedroom says: Bo.
 kitchen after release -> None
 ```
 
-The persona lives in the session, not in the service. The service keeps no
-copy. A device with its own session id must send back the `persona_id` that it
-receives. It then keeps its persona until a release command. A client can also
-set `persona_id` in the session it sends, with no voice command. A client that
-removes `persona_id` dismisses the persona.
+The persona lives in the session, not in the service. When a device has its own
+session id, the software of the device does the work below. The user only
+speaks.
+
+- **Keep.** The software stores the session. After each
+  `ovos.utterance.handled` message of that session, it replaces the stored
+  session with the received one (`context.session`). It sends the stored
+  session with the next message. The persona then stays active until a voice
+  command or the software changes it.
+- **Set.** The software can put a `persona_id` in the session, with no voice
+  command. Send `ovos.persona.list`, and use an exact `persona_id` from the
+  `ovos.persona.list.response` message.
+- **Dismiss.** The software can remove `persona_id` from the session. The
+  session then has no active persona. The default persona can still answer when
+  [`handle_fallback`](index.md) is `true`.
+
+`ovos-core` stores the `default` session itself. In that session a message
+without `persona_id` does not dismiss the persona. Use a release command.
 
 | Problem | Cause | Fix |
 |---|---|---|
 | All devices switch persona together | The devices share one session id | Give each device its own session id |
-| The persona answers the summon, but not the next question | The client does not send back the `persona_id` it received | Send the `persona_id` of the last received session with each message |
-| The summon does nothing | The name does not match a loaded persona | Say the name as it is in the persona file. Check the log for `Failed to load` |
+| The device confirms the summon, but the persona does not answer the next question | The software of the device does not send back the session it received | Update that software, or store the session as in **Keep** above |
+| The device says that it does not know the persona | The name does not match a loaded persona | Say the name as it is in the persona file. Check the log for `Failed to load` |
 
 ---
 
