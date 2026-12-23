@@ -113,6 +113,60 @@ class TestReleaseClearsSessionPersonaId:
 
 
 # ---------------------------------------------------------------------------
+# OVOS-PIPELINE-1 §4.2: match returns a fresh updated_session, the inbound
+# session object is not changed
+# ---------------------------------------------------------------------------
+
+def _without_persona_id(session):
+    data = session.serialize()
+    data.pop("persona_id", None)
+    return data
+
+
+class TestMatchLeavesInboundSessionUntouched:
+    def test_summon_returns_fresh_session(self, svc):
+        sess = _session("s-fresh-summon")
+        message = _msg(sess)
+        inbound = SessionManager.get(message)
+        before = inbound.persona_id
+        before_data = inbound.serialize()
+
+        match = svc.match_high(["summon Alice"], "en-US", message)
+
+        assert match.match_type == "persona:summon"
+        assert match.updated_session is not inbound
+        assert inbound.persona_id == before
+        assert inbound.serialize() == before_data
+        assert match.updated_session.persona_id == "Alice"
+        assert (_without_persona_id(match.updated_session)
+                == _without_persona_id(inbound))
+
+    def test_release_returns_fresh_session(self, svc):
+        sess = _session("s-fresh-release", persona_id="Alice")
+        message = _msg(sess)
+        inbound = SessionManager.get(message)
+        before_data = inbound.serialize()
+
+        match = svc.match_high(["stop talking to alice"], "en-US", message)
+
+        assert match.match_type == "persona:release"
+        assert match.updated_session is not inbound
+        assert inbound.persona_id == "Alice"
+        assert inbound.serialize() == before_data
+        assert match.updated_session.persona_id is None
+        assert (_without_persona_id(match.updated_session)
+                == _without_persona_id(inbound))
+
+    def test_copy_keeps_fields_outside_the_wire_form(self, svc):
+        inbound = SessionManager.get(_msg(_session("s-fresh-attrs")))
+        inbound.expiration_seconds = 77
+        inbound.touch_time = 12345
+        updated = svc._with_persona_id(inbound, "Alice")
+        assert updated.expiration_seconds == 77
+        assert updated.touch_time == 12345
+
+
+# ---------------------------------------------------------------------------
 # §7.1 / §7.2 active-persona catch-all
 # ---------------------------------------------------------------------------
 

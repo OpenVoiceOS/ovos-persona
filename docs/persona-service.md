@@ -14,10 +14,10 @@ from ovos_persona import PersonaService
 svc = PersonaService(bus=bus, config=config)
 ```
 
-`config` is read from `mycroft.conf["intents"]["persona"]` if not provided.
+`ovos-core` passes the section `intents.ovos-persona-pipeline-plugin` of `mycroft.conf` as `config`. When `config` is empty or not given, the service reads the section `intents.persona`.
 
 On construction:
-1. Loads personas from `personas_path` (user JSON files) and from plugin entry points (`opm.persona`)
+1. Loads personas from `personas_path` (user JSON files) and from plugin entry points (`opm.plugin.persona`)
 2. Trains padatious/padacioso intent matchers for all configured languages
 3. Registers bus event handlers
 
@@ -33,9 +33,9 @@ Two sources are merged, with user files taking priority:
 
 1. **User-defined JSON files**: all `.json` files in `personas_path` (default: `~/.config/ovos_persona/`). If the JSON has a `"name"` field, it is used as the persona name. Otherwise the filename (without `.json`) is used.
 
-2. **Plugin personas**: discovered through `find_persona_plugins()` (entry point group `opm.persona`). Skipped if `ignore_plugin_personas: true`, or if a user file with the same name was already loaded.
+2. **Plugin personas**: discovered through `find_persona_plugins()` (entry point group `opm.plugin.persona`). Skipped if `ignore_plugin_personas: true`, or if a user file with the same name was already loaded.
 
-Personas in `persona_blacklist` are silently skipped from both sources.
+`persona_blacklist` skips personas from both sources. It compares the file name without `.json` for a user persona, and the entry point name for a plugin persona. It does not check the `name` field ([#271](https://github.com/OpenVoiceOS/ovos-persona/issues/271)).
 
 ```python
 # Register/remove at runtime
@@ -68,17 +68,17 @@ Adapt-like keyword fallback for when padatious confidence is insufficient. Check
 
 ### `match_low(utterances, lang, message)`
 
-Routes directly to the active persona (or default persona if `handle_fallback: true`). Always returns a match when a persona is available. Use it as a last-resort stage only.
+Routes directly to the active persona (or default persona if `handle_fallback: true`). It tries `match_medium` first. Without an active persona and without `handle_fallback`, it returns `None`. Otherwise it matches every utterance, so use it as a last-resort stage only.
 
 ---
 
 ## Persona Name Fuzzy Matching
 
 ```python
-svc.get_persona("ChatGPT")   # → closest registered persona name
+svc.match_persona("ChatGPT")   # → closest registered persona name
 ```
 
-An exact persona name wins first, then a name that differs only in letter case. Otherwise the match uses `MatchStrategy.PARTIAL_TOKEN_SET_RATIO` with a minimum score of `0.7`. When two names share the best score, the one with the higher `MatchStrategy.TOKEN_SET_RATIO` score wins. Returns `None` if no persona is close enough. Falls back to the active persona or default persona when `persona` is empty.
+An exact persona name wins first, then a name that differs only in letter case. Otherwise the match uses `MatchStrategy.PARTIAL_TOKEN_SET_RATIO` with a minimum score of `0.7`. When two names share the best score, the one with the higher `MatchStrategy.TOKEN_SET_RATIO` score wins. Returns `None` if no persona is close enough or the name is empty.
 
 ---
 
@@ -92,6 +92,20 @@ svc.stop_session(session)   # Cancel an in-progress streaming query
 ```
 
 Per-session streaming state is tracked in `self._active_sessions`.
+
+---
+
+## Markup in Answers
+
+An answer is text from a language model, a web page or another handler. `PersonaService.query()` removes its markup (`ovos_persona.markup`) before the service speaks it, sends it as `ovos.persona.answer` or records it in memory:
+
+- tags are replaced by a space, also tags written as entities (`&lt;break/&gt;`) and tags cut between two pieces of a stream. A tag is a comment or declaration, a closing or self-closing tag, a single word in angle brackets, or a name followed only by attributes with values (`time="1s"`, or `time=1s` without spaces)
+- entities are decoded (`&amp;` becomes `&`)
+- a space goes into `[[` and `]]`, which a speech engine reads as raw phonemes, and after any other `<` that could open a tag (`a<b and c>d` becomes `a< b and c>d`)
+
+Other writing is unchanged, including comparisons such as `a < b`. A piece that ends inside a tag or an entity waits for the next one, for at most 16 pieces or 500 characters.
+
+`Persona.stream()`, `Persona.chat()` and `QuestionSolversService` return what the handler wrote. Code that speaks their output can call `strip_markup()` or `strip_markup_stream()`; code that joins the pieces of a stream cleans the result once more.
 
 ---
 
@@ -131,6 +145,10 @@ Templates use bracket expansion (`[word1|word2]`). Training uses padatious when 
 | `persona:list` | `handle_persona_list` | Speak all persona names |
 | `persona:check` | `handle_persona_check` | Speak currently active persona |
 | `persona:release` | `handle_persona_release` | Clear active persona |
+| `ovos.persona.query` | `handle_oob_query` | Out-of-band question (§8.5), answered on `ovos.persona.answer` |
+| `ovos.persona.list` | `handle_persona_list_request` | The personas this service has (§8.7), answered on `ovos.persona.list.response` |
+| `ovos.persona.register` | `handle_register_request` | Register a persona while running: `{persona_id, persona}` (a persona definition, as in a JSON file). Answered on `ovos.persona.register.response` `{persona_id, registered, error?}`. In memory only. A blacklisted name is refused. A `persona_id` that is already registered is refused and the registered persona stays; both checks ignore case |
+| `ovos.persona.deregister` | `handle_deregister_request` | Remove a persona while running: `{persona_id}`, exact name (case-insensitive). Answered on `ovos.persona.deregister.response` `{persona_id, deregistered}` |
 
 ## Bus Events Emitted
 

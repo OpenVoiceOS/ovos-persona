@@ -54,6 +54,10 @@ Raises `ValueError` if the config provides no handler plugins.
 
 If `memory_module` is set (and not empty), the plugin is loaded via `load_memory_plugin()`. The default is `BasicShortTermMemory` from this package.
 
+If the plugin is not installed, the persona answers without memory and looks for the plugin again on each question, logging a warning each time. Installing it takes effect on the next question, with no restart. If a plugin found this way raises in its constructor, the question is still answered without memory and the next question tries again.
+
+This applies only to a plugin that was missing at startup. A constructor that raises while the persona is being created stops that persona from loading: `PersonaService.load_personas` logs the error and skips it, and `register_persona` raises it.
+
 Set `memory_module` to `null` or `""` to disable memory entirely:
 
 ```json
@@ -76,15 +80,15 @@ Build the message list to send to the solver:
 - **With memory**: calls `memory.build_conversation_context(utterance, sess.session_id)` — prepends system prompt and prior history
 - **Without memory**: returns `[AgentMessage(MessageRole.USER, utterance)]`
 
-### `chat(messages, sess) → str`
+### `chat(messages, sess, lang=None) → str`
 
-Single-shot completion. Returns the full response as a string. Used by `PersonaProtocol` (HiveMind integration).
+Single-shot completion. Returns the first complete answer as a string, or `None` when no handler answers.
 
-### `stream(messages, sess) → Iterable[str]`
+### `stream(messages, sess, lang=None) → Iterable[str]`
 
-Streaming completion. Yields response sentences as they are produced. Used by `PersonaService.handle_persona_query()` to speak answers incrementally.
+Streaming completion. Yields response sentences as they are produced. `PersonaService.handle_persona_query()` uses it to speak answers incrementally, and so does [hivemind-persona-agent-plugin](hivemind.md).
 
-Both methods delegate to `QuestionSolversService`, passing `sess.lang` and `sess.system_unit`.
+Both methods delegate to `QuestionSolversService`, passing `lang` and `sess.system_unit`. `lang` is the language of the utterance. When it is omitted, the methods use `sess.lang`.
 
 ---
 

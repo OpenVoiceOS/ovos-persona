@@ -8,48 +8,50 @@ See [docs/set-up-personas.md](docs/set-up-personas.md) for setups with measured 
 
 ## Quick Start
 
-1. Update the core and install the plugin:
+1. Install or update the core and the plugin. The install includes `ovos-openai-plugin`, which connects a persona to a chat model:
    ```bash
-   pip install --pre -U "ovos-core>=0.5.1" ovos-persona
+   pip install --pre -U ovos-core ovos-persona
    ```
-2. Install or update the plugins and skills a persona needs:
-   ```bash
-   pip install --pre -U skill-wolfie ovos-skill-wikipedia ovos-skill-wikihow skill-wordnet ovos-openai-plugin
-   ```
-3. Uninstall the ChatGPT fallback skill, since `ovos-persona` replaces it:
+   A persona does not need any skills.
+2. If the ChatGPT fallback skill is installed, remove it. `ovos-persona` replaces it, and the two do not install together:
    ```bash
    pip uninstall skill-ovos-fallback-chatgpt
    ```
-4. Edit `mycroft.conf`. The `"..."` below is a placeholder for your existing pipeline entries, not literal text.
+3. Edit `mycroft.conf`. This is the default pipeline of `ovos-config` with two added entries, `ovos-persona-pipeline-plugin-high` and `ovos-persona-pipeline-plugin-low`. If you changed your pipeline, add only these two entries to it.
    ```json
    {
      "intents": {
-         "persona": {
-           "handle_fallback":  true,
-           "default_persona": "Remote Llama"
-         },
-         "pipeline": [
-             "stop_high",
-             "converse",
-             "ocp_high",
-             "padatious_high",
-             "adapt_high",
-             "ovos-persona-pipeline-plugin-high",
-             "ocp_medium",
-             "...",
-             "fallback_medium",
-             "ovos-persona-pipeline-plugin-low",
-             "fallback_low"
+       "ovos-persona-pipeline-plugin": {
+         "handle_fallback": true,
+         "default_persona": "Remote Llama"
+       },
+       "pipeline": [
+         "ovos-stop-pipeline-plugin-high",
+         "ovos-converse-pipeline-plugin",
+         "ovos-ocp-pipeline-plugin-high",
+         "ovos-padatious-pipeline-plugin-high",
+         "ovos-adapt-pipeline-plugin-high",
+         "ovos-persona-pipeline-plugin-high",
+         "ovos-m2v-pipeline-high",
+         "ovos-ocp-pipeline-plugin-medium",
+         "ovos-fallback-pipeline-plugin-high",
+         "ovos-stop-pipeline-plugin-medium",
+         "ovos-padatious-pipeline-plugin-medium",
+         "ovos-adapt-pipeline-plugin-medium",
+         "ovos-fallback-pipeline-plugin-medium",
+         "ovos-persona-pipeline-plugin-low",
+         "ovos-fallback-pipeline-plugin-low"
        ]
      }
    }
    ```
-5. Restart OVOS.
-6. Check the logs to confirm the persona loaded without errors:
+   `Remote Llama` is a persona that `ovos-openai-plugin` supplies. It sends each question to a public demo server. To use your own server, see [Creating a Persona](#creating-a-persona).
+4. Restart OVOS.
+5. Check the logs to confirm that the persona loaded without errors:
    ```bash
-   cat ~/.local/state/mycroft/skills.log | grep persona
+   grep -i persona ~/.local/state/mycroft/skills.log
    ```
-7. Read the [Persona Intents](#persona-intents) section for the voice commands.
+6. Say "what personas are available". See [Persona Intents](#persona-intents) for the other voice commands.
 
 ---
 
@@ -94,13 +96,13 @@ Personas are configured with JSON files. A persona can come from:
 1. a plugin (for example, the [OpenVoiceOS/ovos-openai-plugin](https://github.com/OpenVoiceOS/ovos-openai-plugin)), or
 2. a user-defined JSON file in `~/.config/ovos_persona`.
 
-Personas rely on [solver plugins](https://openvoiceos.github.io/ovos-technical-manual/solvers/), which try to answer a query in sequence until one succeeds.
+A persona has an ordered list of handlers. Each handler is an [agent or solver plugin](https://openvoiceos.github.io/beta-technical-manual/agent-plugins/). The persona tries them in sequence until one answers.
 
-Example: a persona using a local OpenAI-compatible server. Save this as `~/.config/ovos_persona/llm.json`:
+Example: a persona that uses an OpenAI-compatible server. Save this as `~/.config/ovos_persona/llm.json`, and change `api_url`, `key` and `model` to those of your own server:
 ```json
 {
   "name": "My Local LLM",
-  "solvers": [
+  "handlers": [
     "ovos-chat-openai-plugin"
   ],
   "ovos-chat-openai-plugin": {
@@ -112,9 +114,12 @@ Example: a persona using a local OpenAI-compatible server. Save this as `~/.conf
 }
 ```
 
-A persona does not need an LLM. Simpler solvers work too, even without a GPU.
+A persona does not need an LLM. Simpler handlers work too, even without a GPU.
 
-Example: OldSchoolBot, a persona built from non-LLM solvers.
+Example: OldSchoolBot, a persona without an LLM. Install its handlers first. A persona with a handler that is not installed does not load.
+```bash
+pip install --pre ovos-wikipedia-plugin ovos-ddg-plugin ovos-wolfram-alpha-plugin ovos-wordnet-plugin ovos-solver-rivescript-plugin
+```
 ```json
 {
   "name": "OldSchoolBot",
@@ -130,27 +135,27 @@ Example: OldSchoolBot, a persona built from non-LLM solvers.
 }
 ```
 Behavior:
-- Searches online sources such as Wikipedia and Wolfram Alpha.
-- Falls back to offline word lookups through WordNet.
-- Uses a local chatbot (RiveScript) for chitchat.
-- The "failure" solver catches errors so the persona always returns a response.
+- Searches Wikipedia, DuckDuckGo and Wolfram Alpha, in that order. Wolfram Alpha needs your own `appid`.
+- Looks up words offline through WordNet when the online sources have no answer.
+- Uses a local chatbot (RiveScript) when no source has an answer.
+- Ends with the "failure" handler, which always answers with a fixed error sentence. The persona is never silent.
+
+The order decides who answers. Wikipedia has an article for "hello, how are you", so it answers before the chatbot.
 
 ---
 
 ## HiveMind Integration
 
-This project includes a native [hivemind-plugin-manager](https://github.com/JarbasHiveMind/hivemind-plugin-manager) integration for interoperability with the HiveMind ecosystem.
-
-- **Agent protocol**: [hivemind-persona-agent-plugin](https://github.com/JarbasHiveMind/hivemind-persona-agent-plugin) lets HiveMind satellites connect directly to a persona. See [docs/hivemind.md](docs/hivemind.md).
+A separate package, [hivemind-persona-agent-plugin](https://github.com/JarbasHiveMind/hivemind-persona-agent-plugin), lets HiveMind satellites talk to a persona without an OVOS skills stack. See [docs/hivemind.md](docs/hivemind.md).
 
 ---
 
 ## Related Projects
 
-- [OpenVoiceOS/ovos-persona-server](https://github.com/OpenVoiceOS/ovos-persona-server) — standalone server for persona-based conversations.
-- [TigreGotico/ovos-persona-marketplace](https://github.com/TigreGotico/ovos-persona-marketplace) — a marketplace for sharing persona configurations.
-- [JarbasHiveMind/hivemind-persona-agent-plugin](https://github.com/JarbasHiveMind/hivemind-persona-agent-plugin) — HiveMind agent protocol plugin for `ovos-persona`.
-- [OpenVoiceOS/ovos-openai-plugin](https://github.com/OpenVoiceOS/ovos-openai-plugin) — OpenAI-compatible solver plugin.
+- [OpenVoiceOS/ovos-persona-server](https://github.com/OpenVoiceOS/ovos-persona-server): standalone server for persona-based conversations.
+- [OpenVoiceOS/ovos-persona-marketplace](https://github.com/OpenVoiceOS/ovos-persona-marketplace): a marketplace for sharing persona configurations.
+- [JarbasHiveMind/hivemind-persona-agent-plugin](https://github.com/JarbasHiveMind/hivemind-persona-agent-plugin): HiveMind agent protocol plugin for `ovos-persona`.
+- [OpenVoiceOS/ovos-openai-plugin](https://github.com/OpenVoiceOS/ovos-openai-plugin): chat plugin for OpenAI-compatible servers.
 
 ---
 

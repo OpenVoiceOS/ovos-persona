@@ -56,8 +56,9 @@ Produces the full message list to pass to a solver:
 
 1. Retrieve history for the session
 2. Drop any trailing `USER` messages without a matching `ASSISTANT` response
-3. If `system_prompt` is non-empty, prepend `AgentMessage(SYSTEM, system_prompt)` at position 0
-4. Append `AgentMessage(USER, utterance)` at the end
+3. Drop any leading `ASSISTANT` messages, whose question is out of the window
+4. If `system_prompt` is non-empty, prepend `AgentMessage(SYSTEM, system_prompt)` at position 0
+5. Append `AgentMessage(USER, utterance)` at the end
 
 ```python
 context = memory.build_conversation_context("what is the capital of France?", "sess-123")

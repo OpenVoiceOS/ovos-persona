@@ -120,3 +120,14 @@ class TestDiscovery:
         ids = {p["persona_id"] for p in resp.data["personas"]}
         assert {"Alice", "Bob"} <= ids
         assert resp.data["pipeline_id"] == "persona.openvoiceos"
+
+
+def test_oob_answer_keeps_the_space_between_sentences(svc, monkeypatch):
+    """query() yields an answer a sentence at a time; the out-of-band answer
+    joins them with a space, not "one.Two"."""
+    monkeypatch.setattr(svc, "query", lambda utt, persona_id, sess=None, lang=None: iter(["One sentence.", "Two sentences."]))
+    got = []
+    svc.bus.on("ovos.persona.answer", got.append)
+    svc.bus.emit(Message("ovos.persona.query", {"persona_id": "Alice", "utterance": "hi"}))
+    svc.bus.remove("ovos.persona.answer", got.append)
+    assert got[-1].data["response"] == "One sentence. Two sentences."

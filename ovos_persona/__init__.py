@@ -1,5 +1,8 @@
+import copy
+import importlib
 import json
 import os
+import threading
 from os.path import join, dirname, expanduser, isdir
 from pathlib import Path
 from typing import Optional, Dict, List, Union, Iterable
@@ -8,6 +11,7 @@ from ovos_bus_client import Session
 from ovos_bus_client.client import MessageBusClient
 from ovos_bus_client.message import Message, dig_for_message
 from ovos_bus_client.session import SessionManager
+from ovos_bus_client.util import get_message_lang
 from ovos_config.config import Configuration
 from ovos_config.locations import get_xdg_config_save_path
 from ovos_config.meta import get_xdg_base
@@ -24,6 +28,7 @@ from ovos_utils.xdg_utils import xdg_data_home
 from ovos_spec_tools import closest_lang, expand, read_resource_file, standardize_lang
 from ovos_workshop.app import OVOSAbstractApplication
 
+from ovos_persona.markup import strip_markup, strip_markup_stream
 from ovos_persona.memory import BasicShortTermMemory
 from ovos_persona.solvers import QuestionSolversService, get_utterance_handler_plugins
 
@@ -49,6 +54,10 @@ class Persona:
 
         memory_plugin = self.config.get("memory_module", "ovos-agents-short-term-memory-plugin")
         memory_class = load_memory_plugin(memory_plugin) if memory_plugin else None
+        # Installing a missing plugin should not need a restart. Remember what
+        # was asked for, so the next question can pick it up.
+        self._memory_plugin = memory_plugin if memory_class is None else None
+        self._memory_lock = threading.Lock()
         if memory_class is None:
             if memory_plugin:
                 LOG.warning(f"memory plugin '{memory_plugin}' not available; short-term memory disabled")
@@ -74,7 +83,67 @@ class Persona:
     def __repr__(self):
         return f"Persona({self.name}:{list(self.solvers.loaded_modules.keys())})"
 
+    def _load_missing_memory_plugin(self) -> None:
+        """Look again for a memory plugin that was missing at startup.
+
+        Runs for each question until the plugin is found, so installing it takes
+        effect on the next question without a restart. Until then every question
+        pays for one entry-point scan and logs one warning, which keeps the log
+        pointing at the problem while someone is using the persona.
+
+        Only one caller loads at a time, so concurrent questions never build two
+        instances (the second would replace the first and lose what it
+        recorded); the others do not wait for it and are answered without
+        memory. A plugin whose constructor raises is logged and tried again on
+        the next question; the question is answered without memory rather than
+        failed.
+
+        Adoption writes nothing itself: ``remember`` records the whole exchange,
+        question and answer together, once the answer completes, so the question
+        that triggered the adoption is recorded by that call and not twice.
+        """
+        # Non-blocking: the lock only has to stop a second instance being
+        # built. Waiting on it would hold every other question for this persona
+        # behind a plugin lookup and a constructor that may do network or disk
+        # I/O. A question that finds it taken is answered without memory, as it
+        # would have been a moment earlier, and the next one uses the memory.
+        if not self._memory_lock.acquire(blocking=False):
+            return
+        try:
+            if self.memory is not None or not self._memory_plugin:
+                return  # another request finished the job
+            # a package installed after startup is invisible to cached finders
+            importlib.invalidate_caches()
+            name = self._memory_plugin
+            memory_class = load_memory_plugin(name)
+            if memory_class is None:
+                return
+            try:
+                memory = memory_class(config=self.config.get(name) or {})
+            except Exception as error:  # a broken plugin must not break the answer
+                LOG.warning(f"memory plugin '{name}' failed to start ({error!r}); memory stays disabled")
+                return
+            self.memory = memory
+            self._memory_plugin = None
+            LOG.info(f"memory plugin '{name}' is now available; memory enabled")
+        finally:
+            self._memory_lock.release()
+
     def get_messages(self, utterance: str, sess: Session) -> List[AgentMessage]:
+        """The context for ``utterance``: from memory when there is one.
+
+        A memory plugin missing at startup is looked for again here (see
+        ``_load_missing_memory_plugin``).
+
+        Args:
+            utterance: the question being answered.
+            sess: its session.
+
+        Returns:
+            The messages handed to the solvers.
+        """
+        if self.memory is None and self._memory_plugin:
+            self._load_missing_memory_plugin()
         if self.memory is None:
             return [AgentMessage(MessageRole.USER, utterance)]
         return self.memory.build_conversation_context(utterance, sess.session_id)
@@ -88,16 +157,18 @@ class Persona:
              AgentMessage(MessageRole.ASSISTANT, answer)],
             sess.session_id)
 
-    def chat(self, messages: List[AgentMessage], sess: Session) -> str:
+    def chat(self, messages: List[AgentMessage], sess: Session,
+             lang: Optional[str] = None) -> str:
         return self.solvers.chat_completion(messages,
                                             session_id=sess.session_id,
-                                            lang=sess.lang,
+                                            lang=lang or sess.lang,
                                             units=sess.system_unit)
 
-    def stream(self, messages: List[AgentMessage], sess: Session) -> Iterable[str]:
+    def stream(self, messages: List[AgentMessage], sess: Session,
+               lang: Optional[str] = None) -> Iterable[str]:
         return self.solvers.stream_completion(messages,
                                               session_id=sess.session_id,
-                                              lang=sess.lang,
+                                              lang=lang or sess.lang,
                                               units=sess.system_unit)
 
 
@@ -148,6 +219,10 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
         # outside the pipeline; registered directly on the bus, not as intents)
         self.bus.on("ovos.persona.query", self.handle_oob_query)
         self.bus.on("ovos.persona.list", self.handle_persona_list_request)
+        # personas added and removed while running, by another part of the
+        # device (e.g. one lent by another device) - kept in memory only
+        self.bus.on("ovos.persona.register", self.handle_register_request)
+        self.bus.on("ovos.persona.deregister", self.handle_deregister_request)
         self.load_intent_files()
         self._active_sessions = {}
 
@@ -276,25 +351,25 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
     @staticmethod
     def _with_persona_id(sess: Session, persona_id: Optional[str]) -> Session:
         """
-        Return the session with ``persona_id`` set (summon) or cleared (release).
+        Return a copy of the session with ``persona_id`` set (summon) or cleared (release).
 
-        OVOS-PERSONA-1 §3/§5/§6: the active persona is session-resident. Summon
-        sets ``session.persona_id``; dismiss clears it by omission (``None``) —
-        SESSION-1 §2.1/§3.4: an empty value is expressed by omitting the field,
-        never by sending an empty string. The mutated session is propagated to the
-        orchestrator via ``IntentHandlerMatch.updated_session`` (§7.5), which
-        ovos-core carries forward on the dispatch and all subsequent derivations.
+        OVOS-PIPELINE-1 §4.2: ``match`` does not change the inbound session; the
+        change goes in a fresh snapshot returned in ``updated_session`` (§7.5).
+        OVOS-PERSONA-1 §3/§5/§6: the active persona is session-resident; dismiss
+        clears it by omission (``None``), never with an empty string
+        (SESSION-1 §2.1/§3.4).
 
         Parameters:
-            sess (Session): The inbound session resolved from the message.
+            sess (Session): The inbound session resolved from the message. Not changed.
             persona_id (Optional[str]): The identity to activate, or ``None`` to
                 clear (dismiss).
 
         Returns:
-            Session: The same session object with ``persona_id`` updated.
+            Session: A deep copy of ``sess`` with ``persona_id`` updated.
         """
-        sess.persona_id = persona_id or None
-        return sess
+        updated = copy.deepcopy(sess)
+        updated.persona_id = persona_id or None
+        return updated
 
     def match_persona(self, persona: str):
         """
@@ -394,12 +469,32 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
         if name in self.personas:
             self.personas.pop(name)
 
-    def query(self, utterance: str, persona_id: str, sess: Session = None) -> Iterable[str]:
+    def query(self, utterance: str, persona_id: str, sess: Session = None,
+              lang: Optional[str] = None) -> Iterable[str]:
+        """
+        Stream a persona's answer to ``utterance``, fit to be spoken.
+
+        Parameters:
+            utterance (str): the question.
+            persona_id (str): a registered persona name.
+            sess (Session): the session asking; the current one when omitted.
+            lang (str): the language of the utterance; the session language when omitted.
+
+        Returns:
+            Iterable[str]: the pieces of the answer with their markup removed
+            (see ``ovos_persona.markup``). ``Persona.stream`` returns them as
+            the handler wrote them.
+        """
         sess = sess or SessionManager.get()
-        LOG.debug(f"Persona query ({sess.lang}): {persona_id} - \"{utterance}\"")
-        persona: Persona = self.personas[persona_id]
+        lang = lang or sess.lang
+        LOG.debug(f"Persona query ({lang}): {persona_id} - \"{utterance}\"")
+        # a deregister on the bus thread can remove it after the caller checked
+        persona: Optional[Persona] = self.personas.get(persona_id)
+        if persona is None:
+            LOG.debug(f"Unsupported persona_id, no answer: {persona_id}")
+            return iter(())
         message_history = persona.get_messages(utterance, sess)
-        return persona.stream(message_history, sess)
+        return strip_markup_stream(persona.stream(message_history, sess, lang))
 
     # Abstract methods
     def match_high(self, utterances: List[str], lang: Optional[str] = None,
@@ -544,7 +639,7 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
 
             # adapt-like matching for querying a persona, the longest name wins
             # so that "oldremotestream" is not read as "remotestream"
-            mentioned = max((n for n in self.personas if n.lower() in query),
+            mentioned = max((n for n in list(self.personas) if n.lower() in query),
                             key=len, default=None)
             if mentioned:
                 if (self.voc_match(query, "ask", lang=matched_lang) and
@@ -652,7 +747,7 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
             return
 
         self.speak_dialog("list_personas")
-        for persona in self.personas:
+        for persona in list(self.personas):
             self.speak(persona)
 
     def handle_persona_query(self, message):
@@ -665,7 +760,7 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
             message: MessageBus message object containing at minimum:
                 - data["query"]: the question to send to the persona, when the user named the persona in the utterance.
                 - data["utterance"]: the user's utterance text, sent to the persona when no query is present.
-                - optional data["lang"]: language code to use for the query; falls back to the session language.
+                - optional data["lang"]: language code to use for the query; falls back to the context, then the session language.
         """
         if not self.personas:
             self.speak_dialog("no_personas")
@@ -682,17 +777,18 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
 
         answers = []
         self._active_sessions[sess.session_id] = True
-        for ans in self.query(utt, persona_id, sess):
+        for ans in self.query(utt, persona_id, sess, get_message_lang(message)):
             if not self._active_sessions[sess.session_id]: # stopped
                 LOG.debug(f"Persona stopped: {persona_id}")
                 return
-            if ans:  # might be None
+            if ans.strip():  # a piece of nothing but markup comes out blank
                 self.speak(ans)
                 answers.append(ans.strip())
         self._active_sessions[sess.session_id] = False
         if answers:
             try:
-                self.personas[persona_id].remember(utt, " ".join(answers), sess)
+                # joined text is cleaned again, as in handle_oob_query
+                self.personas[persona_id].remember(utt, strip_markup(" ".join(answers)), sess)
             except Exception as e:
                 LOG.error(f"Persona {persona_id} could not record the exchange: {e!r}")
         else:
@@ -818,11 +914,17 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
                                          "response": None}))
             return
         sess = SessionManager.get(message)
-        answer = "".join(a for a in self.query(utt, persona_id, sess) if a) or None
+        # query() yields the answer a sentence at a time, without the space
+        # between them: joined with one, or "potatoes.Fry" reaches the asker.
+        # Cleaned once more: two clean pieces can make markup together
+        answer = strip_markup(" ".join(
+            s.strip() for s in self.query(utt, persona_id, sess,
+                                          get_message_lang(message))
+            if s and s.strip()))
         self.bus.emit(message.reply("ovos.persona.answer",
                                     {"persona_id": persona_id,
                                      "utterance": utt,
-                                     "response": answer}))
+                                     "response": answer if answer.strip() else None}))
 
     def handle_persona_list_request(self, message: Message):
         """
@@ -833,10 +935,61 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
         utterance lifecycle.
         """
         personas = [{"persona_id": name, "name": name}
-                    for name in self.personas]
+                    for name in list(self.personas)]
         self.bus.emit(message.reply("ovos.persona.list.response",
                                     {"pipeline_id": self.skill_id,
                                      "personas": personas}))
+
+    def handle_register_request(self, message: Message):
+        """
+        Register a persona while running: ``ovos.persona.register``
+        with ``{persona_id, persona}``, ``persona`` being a persona definition as
+        in a persona JSON file. Answered on ``ovos.persona.register.response``
+        with ``{persona_id, registered}`` (and ``error`` when it was not).
+
+        Kept in memory only: a persona that should survive a restart belongs in
+        the personas folder. A blacklisted ``persona_id`` is refused, as when
+        loading. A ``persona_id`` already registered (ignoring case) is refused
+        and the persona under that id stays (OVOS-PERSONA-1 §9).
+        """
+        persona_id = str(message.data.get("persona_id") or "").strip()
+        persona = message.data.get("persona")
+        error = None
+        if not persona_id or not isinstance(persona, dict):
+            error = "persona_id and persona are needed"
+        elif persona_id.casefold() in (n.casefold() for n in self.blacklist):
+            error = "persona_id is blacklisted"
+        elif persona_id.casefold() in (n.casefold() for n in list(self.personas)):
+            error = "persona_id is already registered"
+        else:
+            try:
+                self.register_persona(persona_id, dict(persona, name=persona_id))
+                LOG.info(f"Registered persona: {persona_id}")
+            except Exception as e:  # a missing plugin, a bad definition
+                LOG.error(f"Failed to register '{persona_id}': {e}")
+                error = str(e)
+        data = {"persona_id": persona_id, "registered": error is None}
+        if error:
+            data["error"] = error
+        self.bus.emit(message.reply("ovos.persona.register.response", data))
+
+    def handle_deregister_request(self, message: Message):
+        """
+        Remove a persona while running: ``ovos.persona.deregister`` with
+        ``{persona_id}``, answered on ``ovos.persona.deregister.response`` with
+        ``{persona_id, deregistered}``.
+
+        Only the persona with exactly that name (ignoring case) is removed: over
+        the bus a near match is never good enough to delete. Sessions that have
+        it active keep their ``persona_id``; it simply no longer answers.
+        """
+        persona_id = str(message.data.get("persona_id") or "").strip()
+        name = next((n for n in list(self.personas) if n.casefold() == persona_id.casefold()), None)
+        if name is not None:
+            self.personas.pop(name, None)
+            LOG.info(f"Deregistered persona: {name}")
+        self.bus.emit(message.reply("ovos.persona.deregister.response",
+                                    {"persona_id": persona_id, "deregistered": name is not None}))
 
 
 if __name__ == "__main__":
