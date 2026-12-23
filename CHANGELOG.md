@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.9.5a1](https://github.com/OpenVoiceOS/ovos-persona/tree/0.9.5a1) (2026-12-23)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.9.4a4...0.9.5a1)
+
+**Merged pull requests:**
+
+- fix: ship the English locale once, so uv installs the wheel on macOS [\#297](https://github.com/OpenVoiceOS/ovos-persona/pull/297) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
+## [0.9.4a4](https://github.com/OpenVoiceOS/ovos-persona/tree/0.9.4a4) (2026-12-23)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.9.4a3...0.9.4a4)
+
+**Merged pull requests:**
+
+- docs: repair the quick start and stale persona references [\#272](https://github.com/OpenVoiceOS/ovos-persona/pull/272) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
+## [0.9.4a3](https://github.com/OpenVoiceOS/ovos-persona/tree/0.9.4a3) (2026-12-23)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.9.4a2...0.9.4a3)
+
+**Merged pull requests:**
+
+- test: cover the OVOS-PERSONA-1 clauses on stop, the registry and fallback [\#291](https://github.com/OpenVoiceOS/ovos-persona/pull/291) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
+## [0.9.4a2](https://github.com/OpenVoiceOS/ovos-persona/tree/0.9.4a2) (2026-12-23)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.9.4a1...0.9.4a2)
+
+**Merged pull requests:**
+
+- ci: publish the alpha when a fork pull request is merged [\#293](https://github.com/OpenVoiceOS/ovos-persona/pull/293) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+- test: cover the untested OVOS-PERSONA-1 clauses §8.3, §8.5 and §12 [\#278](https://github.com/OpenVoiceOS/ovos-persona/pull/278) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.9.4a1](https://github.com/OpenVoiceOS/ovos-persona/tree/0.9.4a1) (2026-12-07)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.9.3a1...0.9.4a1)
@@ -330,10 +363,6 @@
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.8.0a1...0.8.0a2)
 
-**Merged pull requests:**
-
-- chore: drop gitlocalize translations/ + sync script + scratch noise [\#166](https://github.com/OpenVoiceOS/ovos-persona/pull/166) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [0.8.0a1](https://github.com/OpenVoiceOS/ovos-persona/tree/0.8.0a1) (2026-06-13)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.7.5a2...0.8.0a1)
@@ -342,17 +371,13 @@
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.7.5a1...0.7.5a2)
 
-**Merged pull requests:**
-
-- fix\(deps\): allow ovos-bus-client 2.x \(widen cap to \<3.0.0\) [\#162](https://github.com/OpenVoiceOS/ovos-persona/pull/162) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [0.7.5a1](https://github.com/OpenVoiceOS/ovos-persona/tree/0.7.5a1) (2026-06-05)
 
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.7.4a3...0.7.5a1)
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.7.4a5...0.7.5a1)
 
-**Merged pull requests:**
+## [0.7.4a5](https://github.com/OpenVoiceOS/ovos-persona/tree/0.7.4a5) (2026-03-29)
 
-- fix: stop shipping the bundled hivemind-persona-agent-plugin entry-point [\#160](https://github.com/OpenVoiceOS/ovos-persona/pull/160) ([JarbasAl](https://github.com/JarbasAl))
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.7.4a3...0.7.4a5)
 
 ## [0.7.4a3](https://github.com/OpenVoiceOS/ovos-persona/tree/0.7.4a3) (2026-03-29)
 
@@ -360,11 +385,7 @@
 
 ## [0.7.4a4](https://github.com/OpenVoiceOS/ovos-persona/tree/0.7.4a4) (2026-03-29)
 
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.7.4a5...0.7.4a4)
-
-## [0.7.4a5](https://github.com/OpenVoiceOS/ovos-persona/tree/0.7.4a5) (2026-03-29)
-
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.7.4a2...0.7.4a5)
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.7.4a2...0.7.4a4)
 
 ## [0.7.4a2](https://github.com/OpenVoiceOS/ovos-persona/tree/0.7.4a2) (2026-03-29)
 
