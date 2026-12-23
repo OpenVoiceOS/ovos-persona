@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.10.0a1](https://github.com/OpenVoiceOS/ovos-persona/tree/0.10.0a1) (2026-12-23)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.9.5a1...0.10.0a1)
+
+**Merged pull requests:**
+
+- feat: switch default\_persona without a restart [\#280](https://github.com/OpenVoiceOS/ovos-persona/pull/280) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.9.5a1](https://github.com/OpenVoiceOS/ovos-persona/tree/0.9.5a1) (2026-12-23)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.9.4a4...0.9.5a1)
@@ -350,10 +358,6 @@
 ## [0.9.0a2](https://github.com/OpenVoiceOS/ovos-persona/tree/0.9.0a2) (2026-06-14)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.9.0a1...0.9.0a2)
-
-**Merged pull requests:**
-
-- docs: add NGI0 Commons Fund attribution [\#170](https://github.com/OpenVoiceOS/ovos-persona/pull/170) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [0.9.0a1](https://github.com/OpenVoiceOS/ovos-persona/tree/0.9.0a1) (2026-06-13)
 
