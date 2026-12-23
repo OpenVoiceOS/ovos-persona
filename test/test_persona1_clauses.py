@@ -3,7 +3,7 @@
 - §6     the stop ping and the stop dispatch of an active persona (xfail, #285 and #286)
 - §8.6   a stop ends a running answer (xfail, #287 and #289)
 - §9     a second registration of a ``persona_id`` is refused (xfail at load time, #288)
-- §12    only the fallback entry claims when no persona is active (xfail after a client dismiss, #290)
+- §12    only the fallback entry claims when no persona is active, also after a client dismiss
 - §12    each speech message derives from the dispatch message
 """
 import json
@@ -92,7 +92,6 @@ def test_stop_ping_is_declined_without_a_persona(svc):
 def test_stop_dispatch_clears_the_session_persona(svc):
     session = _session("dismissed-by-stop", "Alice")
     svc._active_sessions[session.session_id] = True
-    svc.active_personas[session.session_id] = "Alice"
     stop = _message(f"{svc.skill_id}.stop", session)
     responses = _replies(svc, stop, f"{svc.skill_id}.stop.response")
     assert responses[-1].data["result"] is True
@@ -200,7 +199,6 @@ def test_only_the_fallback_entry_claims_without_an_active_persona(svc, persona_i
     assert match.match_data["persona"] == "Bob"
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="ovos-persona#290")
 @pytest.mark.parametrize("persona_id", [None, ""])
 def test_the_main_entry_declines_after_the_client_dismisses(svc, persona_id):
     svc.bus.emit(_message("persona:summon", _session("client"), {"persona": "Alice"}))
@@ -208,7 +206,6 @@ def test_the_main_entry_declines_after_the_client_dismisses(svc, persona_id):
     assert svc.match_high([NEUTRAL], "en-US", message) is None
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="ovos-persona#290")
 @pytest.mark.parametrize("persona_id", [None, ""])
 def test_a_client_dismissal_reaches_the_fallback_entry_and_the_check_command(svc, persona_id):
     svc.bus.emit(_message("persona:summon", _session("client"), {"persona": "Alice"}))

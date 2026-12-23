@@ -1,8 +1,8 @@
 """End-to-end tests for per-session persona isolation (PR #140).
 
-PersonaService keeps independent state per session:
-  - active_personas: {session_id -> persona name}
-  - per-session conversation memory (BasicShortTermMemory keyed by session_id)
+Each session has its own state:
+  - the active persona is ``persona_id`` of the session, which the client keeps
+  - the conversation memory is a BasicShortTermMemory, keyed by session_id
 
 All tests drive the real PersonaService handlers through a FakeBus;
 no network access or LLM downloads are required (ovos-solver-failure-plugin only).
@@ -47,6 +47,13 @@ def _release_msg(session: Session, persona_name: str) -> Message:
     return _msg(session, "persona:release", {"persona": persona_name})
 
 
+def _summon(svc, session: Session, persona_name: str) -> Session:
+    """Summon a persona and return the session that the client gets back."""
+    message = _summon_msg(session, persona_name)
+    svc.handle_persona_summon(message)
+    return SessionManager.get(message)
+
+
 def _query_msg(session: Session, utterance: str) -> Message:
     return _msg(session, "persona:query", {"utterance": utterance})
 
@@ -81,9 +88,8 @@ def svc():
 
 @pytest.fixture(autouse=True)
 def fresh_sessions(svc):
-    """Reset per-session state (active personas + conversation memory) between tests."""
+    """Reset per-session state (running answers + conversation memory) between tests."""
     def _reset():
-        svc.active_personas.clear()
         svc._active_sessions.clear()
         for _p in svc.personas.values():
             if _p.memory:
@@ -108,8 +114,8 @@ class TestIndependentActivePersonas:
         sess1 = SessionManager.sessions["s1"]
         sess2 = SessionManager.sessions["s2"]
 
-        svc.handle_persona_summon(_summon_msg(sess1, "Alice"))
-        svc.handle_persona_summon(_summon_msg(sess2, "Bob"))
+        sess1 = _summon(svc, sess1, "Alice")
+        sess2 = _summon(svc, sess2, "Bob")
 
         msg_s1 = _msg(sess1)
         msg_s2 = _msg(sess2)
@@ -121,9 +127,9 @@ class TestIndependentActivePersonas:
         sess1 = SessionManager.sessions["s1"]
         sess2 = SessionManager.sessions["s2"]
 
-        svc.handle_persona_summon(_summon_msg(sess1, "Alice"))
+        sess1 = _summon(svc, sess1, "Alice")
         # Summon a different persona on s2
-        svc.handle_persona_summon(_summon_msg(sess2, "Bob"))
+        sess2 = _summon(svc, sess2, "Bob")
 
         # s1 still has Alice
         assert svc.get_active_persona(_msg(sess1)) == "Alice"
@@ -136,11 +142,13 @@ class TestReleaseIsolation:
         sess1 = SessionManager.sessions["s1"]
         sess2 = SessionManager.sessions["s2"]
 
-        svc.handle_persona_summon(_summon_msg(sess1, "Alice"))
-        svc.handle_persona_summon(_summon_msg(sess2, "Bob"))
+        sess1 = _summon(svc, sess1, "Alice")
+        sess2 = _summon(svc, sess2, "Bob")
 
         # Release only s1
-        svc.handle_persona_release(_release_msg(sess1, "Alice"))
+        release = _release_msg(sess1, "Alice")
+        svc.handle_persona_release(release)
+        sess1 = SessionManager.get(release)
 
         # s1 should have no session-scoped active persona
         assert svc.get_active_persona(_msg(sess1), include_default=False) is None
@@ -155,7 +163,7 @@ class TestExplicitOverride:
         sess1 = SessionManager.sessions["s1"]
 
         # Summon Alice as the session persona
-        svc.handle_persona_summon(_summon_msg(sess1, "Alice"))
+        sess1 = _summon(svc, sess1, "Alice")
 
         # Build a message that explicitly requests Bob
         override_msg = _msg(sess1, "test", {"persona": "Bob"})
@@ -214,8 +222,8 @@ class TestMemoryIsolation:
         """Different personas summoned per session keep memory in separate stores."""
         sess1 = SessionManager.sessions["s1"]
         sess2 = SessionManager.sessions["s2"]
-        svc.handle_persona_summon(_summon_msg(sess1, "Alice"))
-        svc.handle_persona_summon(_summon_msg(sess2, "Bob"))
+        sess1 = _summon(svc, sess1, "Alice")
+        sess2 = _summon(svc, sess2, "Bob")
 
         alice = svc.personas["Alice"]
         bob = svc.personas["Bob"]

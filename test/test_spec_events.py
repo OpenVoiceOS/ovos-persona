@@ -104,10 +104,10 @@ class TestOutOfBandQuery:
 
     def test_query_does_not_mutate_active_persona(self, svc):
         """§8.5 MUST NOT mutate session.persona_id / active persona state."""
-        before = dict(svc.active_personas)
+        before = SessionManager.get_default_session().persona_id
         svc.handle_oob_query(Message("ovos.persona.query",
                                      {"persona_id": "Alice", "utterance": "hi"}, {}))
-        assert svc.active_personas == before
+        assert SessionManager.get_default_session().persona_id == before
 
 
 class TestDiscovery:

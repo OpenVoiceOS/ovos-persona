@@ -56,10 +56,8 @@ def svc():
 @pytest.fixture(params=[True, False], ids=["legacy_ns", "spec_ns"], autouse=True)
 def namespace(request, svc):
     Configuration()["legacy_namespace"] = request.param
-    svc.active_personas.clear()
     yield request.param
     Configuration()["legacy_namespace"] = True
-    svc.active_personas.clear()
 
 
 def _session(session_id, persona_id=None, lang="en-US"):
@@ -220,8 +218,7 @@ class TestTwoSessionsAreIndependent:
 
     def test_get_active_persona_reads_session_field(self, svc):
         """get_active_persona resolves from the session-resident field, so two
-        sessions never collide even with an empty in-memory cache."""
-        assert svc.active_personas == {}
+        sessions never collide."""
         s1 = _session("ga-1", persona_id="Alice")
         s2 = _session("ga-2", persona_id="Bob")
         assert svc.get_active_persona(_msg(s1), include_default=False) == "Alice"

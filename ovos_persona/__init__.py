@@ -189,7 +189,7 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
             - Loads personas from configured paths and plugin providers.
             - Loads per-language intent matcher files.
             - Registers message-bus event handlers for persona operations.
-            - Initializes runtime state: `active_personas` (per-session active persona), `personas`, `intent_matchers`, `blacklist`, and `_active_sessions`.
+            - Initializes runtime state: `personas`, `intent_matchers`, `blacklist`, and `_active_sessions`.
         """
         bus = bus or FakeBus()
         config = config or Configuration().get("intents", {}).get("persona", {})
@@ -199,7 +199,6 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
         OVOSAbstractApplication.__init__(self, bus=bus, skill_id="persona.openvoiceos",
                                          resources_dir=f"{dirname(__file__)}")
         ConfidenceMatcherPipeline.__init__(self, bus=bus, config=config)
-        self.active_personas = {}  # per session_id
         self.personas = {}
         self.intent_matchers = {}
         self.blacklist = self.config.get("persona_blacklist") or []
@@ -324,16 +323,13 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
         """
         Determine the active persona for the given message/session following priority rules.
 
-        Per OVOS-PERSONA-1 §3, the active persona is **session-resident**: it lives
-        in ``session.persona_id`` and is carried unchanged across derivations and
-        utterances of the same session. This method reads that field as the
-        authoritative source. The in-memory ``active_personas`` dict is kept only as
-        a best-effort cache for the single-orchestrator case and is consulted after
-        the session field.
+        Per OVOS-PERSONA-1 §3, the active persona lives in ``session.persona_id``
+        and nowhere else. A session without the field has no active persona: the
+        client of a named session dismisses the persona when it removes it (§6).
 
         Checks, in order: an explicitly requested persona in message.data, the
-        session-resident ``persona_id``, the legacy in-memory ``active_personas``
-        cache, and (when include_default) the configured default persona.
+        session-resident ``persona_id``, and (when include_default) the
+        configured default persona.
 
         Parameters:
             message: The incoming message object containing session/context data.
@@ -349,12 +345,8 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
             persona = self.match_persona(message.data.get("persona"))
             if persona:
                 return persona
-        # session-resident persona_id is authoritative (OVOS-PERSONA-1 §3)
         if sess.persona_id:
             return sess.persona_id
-        # legacy in-memory cache (single-orchestrator best-effort)
-        if sess.session_id in self.active_personas:
-            return self.active_personas[sess.session_id]
         # default persona from config
         return self.default_persona if include_default else None
 
@@ -830,9 +822,8 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
             LOG.info(f"Persona enabled: {persona}")
             # session-resident state (OVOS-PERSONA-1 §3); the match phase already
             # set this via updated_session, mirror it here for handler-side
-            # session mutation (§8.2) and keep the legacy cache in sync
+            # session mutation (§8.2)
             sess.persona_id = persona
-            self.active_personas[sess.session_id] = persona
             self.speak_dialog("activated_persona", {"persona": persona})
             # OVOS-PERSONA-1 §11: best-effort activation broadcast
             self.bus.emit(message.forward("ovos.persona.activated",
@@ -858,10 +849,8 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
         LOG.info(f"Releasing Persona: {active_persona}  for session: {sess.session_id}")
         self.speak_dialog("release_persona", {"persona": active_persona})
         # clear session-resident state (OVOS-PERSONA-1 §6); the match phase already
-        # cleared this via updated_session, mirror it here and drop the legacy cache
+        # cleared this via updated_session, mirror it here
         sess.persona_id = None
-        if sess.session_id in self.active_personas:
-            self.active_personas.pop(sess.session_id)
         # OVOS-PERSONA-1 §11: best-effort dismiss broadcast
         self.bus.emit(message.forward("ovos.persona.dismissed",
                                       {"persona_id": active_persona,

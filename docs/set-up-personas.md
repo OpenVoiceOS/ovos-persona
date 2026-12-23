@@ -182,14 +182,16 @@ bedroom says: Bo.
 kitchen after release -> None
 ```
 
-The persona lives in the session, not in the service. A device that sends its
-session with each message, such as a HiveMind satellite, keeps its persona
-until a release command. A client can also set `persona_id` in the session it
-sends, with no voice command.
+The persona lives in the session, not in the service. The service keeps no
+copy. A device with its own session id must send back the `persona_id` that it
+receives. It then keeps its persona until a release command. A client can also
+set `persona_id` in the session it sends, with no voice command. A client that
+removes `persona_id` dismisses the persona.
 
 | Problem | Cause | Fix |
 |---|---|---|
 | All devices switch persona together | The devices share one session id | Give each device its own session id |
+| The persona answers the summon, but not the next question | The client does not send back the `persona_id` it received | Send the `persona_id` of the last received session with each message |
 | The summon does nothing | The name does not match a loaded persona | Say the name as it is in the persona file. Check the log for `Failed to load` |
 
 ---
