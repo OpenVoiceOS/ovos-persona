@@ -7,6 +7,7 @@ failed and "stop" could not interrupt a streaming answer.
 import json
 import os
 import tempfile
+from types import SimpleNamespace
 
 from ovos_bus_client.message import Message
 from ovos_bus_client.session import Session
@@ -41,3 +42,35 @@ def test_an_idle_persona_has_nothing_to_stop_and_does_not_raise():
     svc = _service()
     ping, _ = _ping("s-idle")
     assert svc.can_stop(ping) is False
+
+
+def _raise(*args, **kwargs):
+    raise RuntimeError("backend down")
+
+
+def _ask(svc, session_id):
+    ping, sess = _ping(session_id)
+    svc.bus.emit(Message("persona:query", {"utterance": "hi", "lang": "en-us", "persona": "Alice"},
+                         {"session": sess.serialize()}))
+    return ping
+
+
+def test_an_answered_query_has_nothing_to_stop():
+    svc = _service()
+    spoken = []
+    svc.speak = spoken.append
+    ping = _ask(svc, "s-answered")
+    assert spoken
+    assert svc.can_stop(ping) is False
+
+
+def test_a_failed_memory_read_leaves_nothing_to_stop():
+    svc = _service()
+    svc.personas["Alice"].memory = SimpleNamespace(build_conversation_context=_raise)
+    assert svc.can_stop(_ask(svc, "s-memory")) is False
+
+
+def test_a_failed_speak_leaves_nothing_to_stop():
+    svc = _service()
+    svc.speak = _raise
+    assert svc.can_stop(_ask(svc, "s-speak")) is False

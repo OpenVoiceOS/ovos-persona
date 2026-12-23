@@ -791,14 +791,16 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
 
         answers = []
         self._active_sessions[sess.session_id] = True
-        for ans in self.query(utt, persona_id, sess, get_message_lang(message)):
-            if not self._active_sessions[sess.session_id]: # stopped
-                LOG.debug(f"Persona stopped: {persona_id}")
-                return
-            if ans.strip():  # a piece of nothing but markup comes out blank
-                self.speak(ans)
-                answers.append(ans.strip())
-        self._active_sessions[sess.session_id] = False
+        try:
+            for ans in self.query(utt, persona_id, sess, get_message_lang(message)):
+                if not self._active_sessions[sess.session_id]: # stopped
+                    LOG.debug(f"Persona stopped: {persona_id}")
+                    return
+                if ans.strip():  # a piece of nothing but markup comes out blank
+                    self.speak(ans)
+                    answers.append(ans.strip())
+        finally:
+            self._active_sessions[sess.session_id] = False
         if answers:
             try:
                 # joined text is cleaned again, as in handle_oob_query
