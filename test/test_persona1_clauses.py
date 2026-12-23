@@ -208,6 +208,17 @@ def test_the_main_entry_declines_after_the_client_dismisses(svc, persona_id):
     assert svc.match_high([NEUTRAL], "en-US", message) is None
 
 
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason="ovos-persona#290")
+@pytest.mark.parametrize("persona_id", [None, ""])
+def test_a_client_dismissal_reaches_the_fallback_entry_and_the_check_command(svc, persona_id):
+    svc.bus.emit(_message("persona:summon", _session("client"), {"persona": "Alice"}))
+    session = _session("client", persona_id)
+    match = svc.match_low([NEUTRAL], "en-US", _message("utterance", session))
+    [spoken] = _replies(svc, _message("persona:check", session), "ovos.utterance.speak")
+    assert match.match_data["persona"] == "Bob"  # the default persona
+    assert spoken.data["meta"]["dialog"] == "no_active_persona"
+
+
 # §12 -- speech derives from the dispatch message (OVOS-MSG-1 §5)
 
 def test_speech_keeps_the_session_and_the_routing_of_the_dispatch(svc):
