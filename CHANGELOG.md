@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.10.1a1](https://github.com/OpenVoiceOS/ovos-persona/tree/0.10.1a1) (2026-12-23)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.10.0a1...0.10.1a1)
+
+**Merged pull requests:**
+
+- fix: shutdown\(\) removes the bus handlers of the persona service [\#302](https://github.com/OpenVoiceOS/ovos-persona/pull/302) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+- fix: decline an unsupported persona\_id in match\_low [\#283](https://github.com/OpenVoiceOS/ovos-persona/pull/283) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+- fix: resolve the persona intent language through ovos\_spec\_tools [\#254](https://github.com/OpenVoiceOS/ovos-persona/pull/254) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.10.0a1](https://github.com/OpenVoiceOS/ovos-persona/tree/0.10.0a1) (2026-12-23)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.9.5a1...0.10.0a1)
@@ -343,17 +353,9 @@
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.9.0a3...0.9.0a4)
 
-**Merged pull requests:**
-
-- chore: add missing shared CI workflows [\#174](https://github.com/OpenVoiceOS/ovos-persona/pull/174) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [0.9.0a3](https://github.com/OpenVoiceOS/ovos-persona/tree/0.9.0a3) (2026-06-15)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.9.0a2...0.9.0a3)
-
-**Merged pull requests:**
-
-- fix: ship locale resources in the wheel [\#172](https://github.com/OpenVoiceOS/ovos-persona/pull/172) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [0.9.0a2](https://github.com/OpenVoiceOS/ovos-persona/tree/0.9.0a2) (2026-06-14)
 
@@ -381,15 +383,15 @@
 
 ## [0.7.4a5](https://github.com/OpenVoiceOS/ovos-persona/tree/0.7.4a5) (2026-03-29)
 
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.7.4a3...0.7.4a5)
-
-## [0.7.4a3](https://github.com/OpenVoiceOS/ovos-persona/tree/0.7.4a3) (2026-03-29)
-
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.7.4a4...0.7.4a3)
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.7.4a4...0.7.4a5)
 
 ## [0.7.4a4](https://github.com/OpenVoiceOS/ovos-persona/tree/0.7.4a4) (2026-03-29)
 
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.7.4a2...0.7.4a4)
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.7.4a3...0.7.4a4)
+
+## [0.7.4a3](https://github.com/OpenVoiceOS/ovos-persona/tree/0.7.4a3) (2026-03-29)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.7.4a2...0.7.4a3)
 
 ## [0.7.4a2](https://github.com/OpenVoiceOS/ovos-persona/tree/0.7.4a2) (2026-03-29)
 
