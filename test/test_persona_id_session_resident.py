@@ -12,6 +12,7 @@ legacy (``mycroft.*``) and the spec (``ovos.*``) bus namespaces, since
 and asserts that two distinct sessions resolve to independent personas — the
 cross-session collision a process-global active persona would cause.
 """
+import copy
 import json
 import os
 import tempfile
@@ -156,6 +157,47 @@ class TestMatchLeavesInboundSessionUntouched:
         assert match.updated_session.persona_id is None
         assert (_without_persona_id(match.updated_session)
                 == _without_persona_id(inbound))
+
+    @pytest.mark.parametrize("persona_id, utterance, match_type", [
+        (None, "summon Alice", "persona:summon"),
+        ("Alice", "stop talking to alice", "persona:release"),
+    ])
+    def test_updated_session_shares_no_state_with_inbound(
+            self, svc, persona_id, utterance, match_type):
+        """A later change of updated_session, nested values included, does not
+        reach the inbound session: a shallow copy is not a fresh snapshot."""
+        sess = _session(f"s-deep-{match_type}", persona_id=persona_id)
+        sess.active_handlers = [{"skill_id": "a.skill", "activated_at": 1.0}]
+        message = _msg(sess)
+        inbound = SessionManager.get(message)
+        before_data = copy.deepcopy(inbound.serialize())
+        assert before_data["active_handlers"]
+
+        match = svc.match_high([utterance], "en-US", message)
+        assert match.match_type == match_type
+        updated = match.updated_session
+        updated.active_handlers[0]["activated_at"] = 2.0
+        updated.active_handlers.append({"skill_id": "b.skill", "activated_at": 3.0})
+        updated.pipeline.append("extra-pipeline")
+
+        assert inbound.serialize() == before_data
+
+    @pytest.mark.parametrize("persona_id", [None, "Alice"])
+    def test_unresolved_summon_changes_no_session_state(self, svc, persona_id):
+        """A summon that names no loaded persona neither sets the unknown name
+        nor clears the active persona, on the inbound session or downstream."""
+        message = _msg(_session(f"s-unresolved-{persona_id}", persona_id=persona_id))
+        inbound = SessionManager.get(message)
+        before_data = copy.deepcopy(inbound.serialize())
+
+        match = svc.match_high(["summon Nonexistent"], "en-US", message)
+
+        assert match.match_type == "persona:summon"
+        assert inbound.serialize() == before_data
+        # §4.2: without updated_session the inbound session is carried unchanged
+        downstream = match.updated_session or inbound
+        assert downstream.persona_id == persona_id
+        assert downstream.serialize() == before_data
 
     def test_copy_keeps_fields_outside_the_wire_form(self, svc):
         inbound = SessionManager.get(_msg(_session("s-fresh-attrs")))
