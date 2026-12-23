@@ -248,3 +248,35 @@ class TestPerSessionMemory:
             f"Expected at least 2 history entries after two turns, got {len(history)}: "
             f"{[m.content for m in history]}"
         )
+
+
+# ---------------------------------------------------------------------------
+# Test 3: the active persona is only in the session
+# ---------------------------------------------------------------------------
+
+class TestActivePersonaIsInTheSession:
+    """OVOS-PERSONA-1 §3 and §6, through the full pipeline."""
+
+    def _claims(self, mc, session):
+        """True when the main entry claims an ordinary utterance of the session."""
+        message = _utterance_msg("the sky is blue today", session)
+        return _get_persona_service(mc).match_high(["the sky is blue today"], "en-US", message) is not None
+
+    def test_a_client_keeps_and_dismisses_the_persona_of_a_named_session(self, mc):
+        messages = _drive_utterance(mc, Session(session_id="e2e-named"), f"summon {PERSONA_NAME}")
+        returned = messages[-1].context["session"]
+        assert returned["persona_id"] == PERSONA_NAME
+        assert self._claims(mc, Session.deserialize(returned))
+
+        returned.pop("persona_id")
+        assert not self._claims(mc, Session.deserialize(returned))
+
+    def test_the_default_session_keeps_the_persona_until_a_release(self, mc):
+        # the default session is stored by the orchestrator, so the client sends no persona_id
+        _drive_utterance(mc, Session(session_id="default"), f"summon {PERSONA_NAME}")
+        assert SessionManager.get_default_session().persona_id == PERSONA_NAME
+        assert self._claims(mc, Session(session_id="default"))
+
+        _drive_utterance(mc, Session(session_id="default"), f"stop talking to {PERSONA_NAME}")
+        assert SessionManager.get_default_session().persona_id is None
+        assert not self._claims(mc, Session(session_id="default"))

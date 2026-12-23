@@ -94,7 +94,6 @@ def test_out_of_band_query_keeps_the_persona_of_a_named_session(svc, active, ask
     [answer] = emitted(svc, "ovos.persona.answer", request)
     assert answer.context["session"].get("persona_id") == active
     assert SessionManager.get(request).persona_id == active
-    assert svc.active_personas == {}
 
 
 @pytest.mark.parametrize("asked", ["Alice", "Nobody"])
@@ -104,7 +103,6 @@ def test_out_of_band_query_keeps_the_persona_of_the_default_session(svc, default
     [answer] = emitted(svc, "ovos.persona.answer",
                        Message("ovos.persona.query", {"persona_id": asked, "utterance": "hello"}))
     assert SessionManager.get_default_session().persona_id == active
-    assert svc.active_personas == {}
 
 
 # §12 ------------------------------------------------------------------------
