@@ -864,6 +864,14 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
                                       {"persona_id": active_persona,
                                        "session_id": sess.session_id}))
 
+    def shutdown(self) -> None:
+        """Take the service off the bus: ovos-core calls only this hook when it replaces a pipeline plugin."""
+        self.bus.remove("ovos.persona.query", self.handle_oob_query)
+        self.bus.remove("ovos.persona.list", self.handle_persona_list_request)
+        self.bus.remove("ovos.persona.register", self.handle_register_request)
+        self.bus.remove("ovos.persona.deregister", self.handle_deregister_request)
+        self.default_shutdown()  # the handlers of add_event
+
     def can_stop(self, message: Message) -> bool:
         """
         Whether a stop request should reach this service for the message's session.
