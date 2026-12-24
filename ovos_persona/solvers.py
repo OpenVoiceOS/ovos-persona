@@ -87,6 +87,11 @@ def get_utterance_handler_plugins() -> Dict[str, UtteranceHandlerClass]:
 _DEFAULT_PRIORITY = 50
 
 
+def _as_dicts(messages: List[AgentMessage]) -> List[Dict[str, str]]:
+    """The messages in the shape that the ``ChatMessageSolver`` contract names."""
+    return [{"role": m.role.value, "content": m.content} for m in messages]
+
+
 class QuestionSolversService:
     def __init__(self, bus=None, config=None, sort_order=None):
         self.config_core = Configuration()
@@ -170,7 +175,7 @@ class QuestionSolversService:
                     if results:
                         ans = results[0][0]
                 elif isinstance(module, ChatMessageSolver):
-                    ans = module.get_chat_completion(messages=messages, lang=lang, units=units)
+                    ans = module.get_chat_completion(messages=_as_dicts(messages), lang=lang, units=units)
                 elif isinstance(module, QuestionSolver):
                     LOG.debug(f"{module} does not supported chat history!")
                     query = messages[-1].content
@@ -207,7 +212,7 @@ class QuestionSolversService:
                         answered = True
                         yield results[0][0]
                 elif isinstance(module, ChatMessageSolver):
-                    for ans in module.stream_chat_utterances(messages=messages, lang=lang, units=units):
+                    for ans in module.stream_chat_utterances(messages=_as_dicts(messages), lang=lang, units=units):
                         answered = True
                         yield ans
                 elif isinstance(module, QuestionSolver):
