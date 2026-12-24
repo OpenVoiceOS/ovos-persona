@@ -6,7 +6,7 @@
 
 ## Concepts
 
-- **Persona**: a named configuration that specifies an ordered list of utterance handler plugins (LLMs, solvers, RAG engines). Each persona has its own handler priority order and optional short-term memory.
+- **Persona**: a named configuration that specifies an ordered list of utterance handler plugins (LLMs, solvers, RAG engines). Each persona has its own handler priority order, optional short-term memory and optional dialog transformers.
 - **PersonaService**: the pipeline stage that loads all personas, matches persona-management intents (`persona:summon`, `persona:query`, `persona:list`, `persona:check`, `persona:release`), and routes utterances to the active persona.
 - **Active persona**: when a user summons a persona by name, the persona claims every later utterance in that session that reaches a persona stage, until it is released. The position of the stage in the pipeline decides what the skills get first. An utterance that an earlier stage matches goes to the skill.
 - **Default persona**: a fallback persona used when `handle_fallback: true` is set in config, allowing the persona system to act as the last-resort pipeline stage.

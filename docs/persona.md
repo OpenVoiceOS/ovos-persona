@@ -11,7 +11,7 @@
 ```python
 from ovos_persona import Persona
 
-persona = Persona(name="MyChatBot", config={...}, blacklist=[])
+persona = Persona(name="MyChatBot", config={...}, blacklist=[], bus=bus)
 ```
 
 | Parameter | Description |
@@ -19,6 +19,7 @@ persona = Persona(name="MyChatBot", config={...}, blacklist=[])
 | `name` | Display name of the persona |
 | `config` | Persona config dict (from JSON file or plugin) |
 | `blacklist` | List of solver plugin names to never load for this persona |
+| `bus` | Optional message bus for the dialog transformers. `PersonaService` passes its own bus. Without it, a transformer that listens to bus events does not receive them |
 
 Raises `ValueError` if the config provides no handler plugins.
 
@@ -31,6 +32,7 @@ Raises `ValueError` if the config provides no handler plugins.
 | `handlers` | Ordered list of utterance handler plugin entry point names (preferred key) |
 | `solvers` | Alias of `handlers` |
 | `memory_module` | Entry point name of the memory plugin (default: `ovos-agents-short-term-memory-plugin`) |
+| `dialog_transformers` | Dialog transformer plugins that rewrite the answers of this persona, as `{plugin_name: config}` |
 | `<plugin_name>` | Per-plugin configuration dict passed to each handler |
 
 ```json
@@ -69,6 +71,16 @@ Set `memory_module` to `null` or `""` to disable memory entirely:
 ```
 
 Without memory, each utterance is sent to the solver as a single `USER` message with no history context.
+
+---
+
+## Dialog Transformers
+
+`chat()` and `stream()` rewrite the answer with the plugins of the `dialog_transformers` section. `stream()` rewrites each piece separately, and `chat()` rewrites the full answer in one call. A blank piece is not rewritten. See [Defining Personas](defining-personas.md#dialog-transformers) for the format.
+
+A transformer receives a context with two keys: `session`, a serialized copy of the session, and `lang`, the language of the utterance. The context is new for each call. Changes to it do not reach the session or the bus.
+
+`persona.dialog_transformers` is the `DialogTransformersService` of the persona, or `None` without the section. Code that calls `persona.solvers` directly gets the answer without the rewrite.
 
 ---
 
