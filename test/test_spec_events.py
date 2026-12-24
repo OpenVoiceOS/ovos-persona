@@ -3,8 +3,8 @@
 - §11  summon broadcasts ``ovos.persona.activated``; release broadcasts
        ``ovos.persona.dismissed`` (best-effort, ``{persona_id, session_id}``).
 - §8.5 out-of-band ``ovos.persona.query`` -> ``ovos.persona.answer``
-       (request/response, bypasses the pipeline); unsupported persona_id still
-       answers with ``response=None``.
+       (request/response, bypasses the pipeline); failure replies set ``error``
+       and omit ``response``.
 - §8.7 ``ovos.persona.list`` -> ``ovos.persona.list.response`` enumerating
        supported identities.
 
@@ -91,16 +91,59 @@ class TestOutOfBandQuery:
         assert ans.data["utterance"] == "hi"
         assert "response" in ans.data
 
-    def test_unsupported_query_still_answers_none(self, svc, captured):
-        """§8.5 MUST: an unsupported persona_id is answered with response=None,
-        not silently dropped."""
+    def test_unsupported_query_still_answers_with_error(self, svc, captured):
+        """§8.5: an unsupported persona_id reply sets error and omits response."""
         svc.handle_oob_query(Message("ovos.persona.query",
                                      {"persona_id": "no-such-xyz",
                                       "utterance": "hi"}, {}))
         ans = next((m for m in captured
                     if m.msg_type == "ovos.persona.answer"), None)
         assert ans is not None, f"no answer for unsupported persona: {_types(captured)}"
-        assert ans.data["response"] is None
+        assert ans.data["persona_id"] == "no-such-xyz"
+        assert ans.data["utterance"] == "hi"
+        assert ans.data.get("error") == "unsupported persona_id"
+        assert "response" not in ans.data
+
+    def test_malformed_query_carries_an_error(self, svc, captured):
+        """§8.5: a malformed request reply sets error and omits response."""
+        svc.handle_oob_query(Message("ovos.persona.query",
+                                     {"persona_id": "Alice", "utterance": None}, {}))
+        ans = next((m for m in captured
+                    if m.msg_type == "ovos.persona.answer"), None)
+        assert ans is not None, f"no answer for malformed query: {_types(captured)}"
+        assert ans.data["persona_id"] == "Alice"
+        assert ans.data["utterance"] is None
+        assert ans.data.get("error") == "malformed payload"
+        assert "response" not in ans.data
+
+    def test_failed_backend_carries_an_error(self, svc, captured, monkeypatch):
+        """§8.5: a backend failure reply sets error and omits response."""
+        def fail(*args, **kwargs):
+            raise RuntimeError("backend down")
+
+        monkeypatch.setattr(svc, "query", fail)
+        svc.handle_oob_query(Message("ovos.persona.query",
+                                     {"persona_id": "Alice", "utterance": "hi"}, {}))
+        ans = next((m for m in captured
+                    if m.msg_type == "ovos.persona.answer"), None)
+        assert ans is not None, f"no answer for failed backend: {_types(captured)}"
+        assert ans.data["persona_id"] == "Alice"
+        assert ans.data["utterance"] == "hi"
+        assert ans.data.get("error") == "backend failure"
+        assert "response" not in ans.data
+
+    def test_empty_answer_carries_an_error(self, svc, captured, monkeypatch):
+        """§8.5: a generation that returns no answer sets error and omits response."""
+        monkeypatch.setattr(svc, "query", lambda *args, **kwargs: iter(()))
+        svc.handle_oob_query(Message("ovos.persona.query",
+                                     {"persona_id": "Alice", "utterance": "hi"}, {}))
+        ans = next((m for m in captured
+                    if m.msg_type == "ovos.persona.answer"), None)
+        assert ans is not None, f"no answer for empty generation: {_types(captured)}"
+        assert ans.data["persona_id"] == "Alice"
+        assert ans.data["utterance"] == "hi"
+        assert ans.data.get("error") == "no answer"
+        assert "response" not in ans.data
 
     def test_query_does_not_mutate_active_persona(self, svc):
         """§8.5 MUST NOT mutate session.persona_id / active persona state."""

@@ -920,33 +920,52 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
 
         OVOS-PERSONA-1 §8.5: a stateless request/response query that bypasses the
         pipeline, dispatch, and the handler-lifecycle trio. The request payload is
-        ``{persona_id, utterance}``; the response payload is
-        ``{persona_id, utterance, response}``. If ``persona_id`` is not supported,
-        the plugin MUST still respond — with ``response=None`` — rather than
-        silently drop the request. This MUST NOT mutate ``session.persona_id``.
+        ``{persona_id, utterance}``. A success reply adds ``response``. A failure
+        reply echoes the request fields, omits ``response`` and sets ``error`` to
+        a short reason. This MUST NOT mutate ``session.persona_id``.
         """
-        persona_id = self.match_persona(message.data.get("persona_id") or "") \
-            or message.data.get("persona_id")
-        utt = message.data.get("utterance") or ""
+        requested_persona_id = message.data.get("persona_id")
+        utt = message.data.get("utterance")
+        if not isinstance(requested_persona_id, str) or not isinstance(utt, str):
+            self.bus.emit(message.reply("ovos.persona.answer",
+                                        {"persona_id": requested_persona_id,
+                                         "utterance": utt,
+                                         "error": "malformed payload"}))
+            return
+        persona_id = self.match_persona(requested_persona_id) or requested_persona_id
         if persona_id not in self.personas:
             LOG.debug(f"OOB query for unsupported persona_id: {persona_id}")
             self.bus.emit(message.reply("ovos.persona.answer",
-                                        {"persona_id": message.data.get("persona_id"),
+                                        {"persona_id": requested_persona_id,
                                          "utterance": utt,
-                                         "response": None}))
+                                         "error": "unsupported persona_id"}))
             return
         sess = SessionManager.get(message)
         # query() yields the answer a sentence at a time, without the space
         # between them: joined with one, or "potatoes.Fry" reaches the asker.
         # Cleaned once more: two clean pieces can make markup together
-        answer = strip_markup(" ".join(
-            s.strip() for s in self.query(utt, persona_id, sess,
-                                          get_message_lang(message))
-            if s and s.strip()))
+        try:
+            answer = strip_markup(" ".join(
+                s.strip() for s in self.query(utt, persona_id, sess,
+                                              get_message_lang(message))
+                if s and s.strip()))
+        except Exception:
+            LOG.exception(f"OOB query failed for persona_id: {persona_id}")
+            self.bus.emit(message.reply("ovos.persona.answer",
+                                        {"persona_id": requested_persona_id,
+                                         "utterance": utt,
+                                         "error": "backend failure"}))
+            return
+        if not answer.strip():
+            self.bus.emit(message.reply("ovos.persona.answer",
+                                        {"persona_id": requested_persona_id,
+                                         "utterance": utt,
+                                         "error": "no answer"}))
+            return
         self.bus.emit(message.reply("ovos.persona.answer",
                                     {"persona_id": persona_id,
                                      "utterance": utt,
-                                     "response": answer if answer.strip() else None}))
+                                     "response": answer}))
 
     def handle_persona_list_request(self, message: Message):
         """
