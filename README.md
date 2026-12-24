@@ -8,9 +8,9 @@ See [docs/set-up-personas.md](docs/set-up-personas.md) for setups with measured 
 
 ## Quick Start
 
-1. Install or update the core and the plugin. The install includes `ovos-openai-plugin`, which connects a persona to a chat model:
+1. Install or update the core and the plugin. The `openai` extra installs `ovos-openai-plugin`, which connects a persona to a chat model:
    ```bash
-   pip install --pre -U ovos-core ovos-persona
+   pip install --pre -U ovos-core "ovos-persona[openai]"
    ```
    A persona does not need any skills.
 2. If the ChatGPT fallback skill is installed, remove it. `ovos-persona` replaces it, and the two do not install together:
@@ -69,8 +69,10 @@ See [docs/set-up-personas.md](docs/set-up-personas.md) for setups with measured 
 ## Installation
 
 ```bash
-pip install --pre ovos-persona
+pip install --pre "ovos-persona[openai]"
 ```
+
+The `openai` extra installs [ovos-openai-plugin](https://github.com/OpenVoiceOS/ovos-openai-plugin). It connects a persona to any server with an OpenAI-compatible API, and it supplies the `Remote Llama` persona, which uses a public demo server. Leave the extra out if your personas use other plugins only.
 
 ---
 
