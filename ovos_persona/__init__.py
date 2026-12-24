@@ -420,9 +420,9 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
         Scans the provided directory for JSON files (or the XDG config path if None), creates Persona instances for each file found, and registers them under their filename or the JSON's "name" field. Skips personas present in self.blacklist. Errors while loading individual persona files are logged and do not stop processing. Unless the configuration key "ignore_plugin_personas" is true, also loads persona definitions discovered from installed plugin providers, skipping blacklisted names and any persona already loaded from disk.
         
         Parameters:
-            personas_path (Optional[str]): Directory to read user-defined persona JSON files from. If None, the XDG config path for "ovos_persona" is used.
+            personas_path (Optional[str]): Directory to read user-defined persona JSON files from. A leading "~" is the home directory. If None, the XDG config path for "ovos_persona" is used.
         """
-        personas_path = personas_path or get_xdg_config_save_path("ovos_persona")
+        personas_path = expanduser(personas_path or get_xdg_config_save_path("ovos_persona"))
         LOG.info(f"Personas path: {personas_path}")
 
         # load user defined personas
