@@ -119,6 +119,6 @@ The service also reads the section `intents.persona`, but only when `intents.ovo
 | `default_persona` | first loaded | Persona to use when none is active |
 | `handle_fallback` | `false` | If `true`, route all unmatched utterances to the default persona |
 | `ignore_plugin_personas` | `false` | If `true`, only load user-defined JSON personas |
-| `persona_blacklist` | `[]` | Personas to skip when loading: the file name without `.json` for a user persona, the entry point name for a plugin persona. The `name` field is not checked ([#271](https://github.com/OpenVoiceOS/ovos-persona/issues/271)) |
+| `persona_blacklist` | `[]` | Personas to skip when loading: the file name without `.json` or the `name` field for a user persona, the entry point name for a plugin persona |
 | `min_intent_confidence` | `0.6` | Minimum padatious score to act on an intent match |
 | `intent_cache` | XDG data `intent_cache/` | Directory for padatious intent cache |

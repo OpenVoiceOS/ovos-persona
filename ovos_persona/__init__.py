@@ -436,6 +436,8 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
             with open(f"{personas_path}/{p}") as f:
                 persona = json.load(f)
             name = persona.get("name", name)
+            if name in self.blacklist:
+                continue
             LOG.info(f"Found persona (user defined): {name}")
             try:
                 self.personas[name] = Persona(name, persona)

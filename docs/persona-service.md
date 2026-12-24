@@ -35,7 +35,7 @@ Two sources are merged, with user files taking priority:
 
 2. **Plugin personas**: discovered through `find_persona_plugins()` (entry point group `opm.plugin.persona`). Skipped if `ignore_plugin_personas: true`, or if a user file with the same name was already loaded.
 
-`persona_blacklist` skips personas from both sources. It compares the file name without `.json` for a user persona, and the entry point name for a plugin persona. It does not check the `name` field ([#271](https://github.com/OpenVoiceOS/ovos-persona/issues/271)).
+`persona_blacklist` skips personas from both sources. It compares the file name without `.json` and the `name` field for a user persona, and the entry point name for a plugin persona.
 
 ```python
 # Register/remove at runtime
