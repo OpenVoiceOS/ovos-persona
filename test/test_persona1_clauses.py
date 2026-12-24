@@ -1,6 +1,6 @@
 """OVOS-PERSONA-1 clauses on stop, dismissal, the persona registry, the fallback entry and speech.
 
-- §6     the stop ping and the stop dispatch of an active persona (xfail, #285 and #286)
+- §6     the stop ping and the stop dispatch of an active persona
 - §8.6   a stop ends a running answer (xfail, #287 and #289)
 - §9     a second registration of a ``persona_id`` is refused (xfail at load time, #288)
 - §12    only the fallback entry claims when no persona is active (xfail after a client dismiss, #290)
@@ -79,7 +79,6 @@ def test_stop_ping_is_affirmed_while_a_persona_answers(svc):
     assert pongs == [True]
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="ovos-persona#285")
 def test_stop_ping_is_affirmed_for_an_idle_active_persona(svc):
     assert _stop_pong(svc, _session("idle", "Alice")) is True
 
@@ -88,7 +87,6 @@ def test_stop_ping_is_declined_without_a_persona(svc):
     assert _stop_pong(svc, _session("no-persona")) is False
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="ovos-persona#286")
 def test_stop_dispatch_clears_the_session_persona(svc):
     session = _session("dismissed-by-stop", "Alice")
     svc._active_sessions[session.session_id] = True
@@ -98,6 +96,27 @@ def test_stop_dispatch_clears_the_session_persona(svc):
     assert responses[-1].data["result"] is True
     assert SessionManager.get(responses[-1]).persona_id is None
     assert svc.get_active_persona(responses[-1], include_default=False) is None
+
+
+def test_stop_ping_is_declined_for_the_persona_of_another_plugin(svc):
+    assert _stop_pong(svc, _session("not-ours", "Zed")) is False
+
+
+def test_stop_dispatch_dismisses_an_idle_persona(svc):
+    stop = _message(f"{svc.skill_id}.stop", _session("idle-stop", "Alice"))
+    dismissed = _replies(svc, stop, "ovos.persona.dismissed")
+    assert [m.data for m in dismissed] == [{"persona_id": "Alice", "session_id": "idle-stop"}]
+    assert SessionManager.get(dismissed[0]).persona_id is None
+
+
+def test_stop_dispatch_dismisses_the_persona_of_the_default_session(svc):
+    session = SessionManager.get_default_session()
+    session.persona_id = "Alice"
+    try:
+        svc.bus.emit(_message(f"{svc.skill_id}.stop", session))
+        assert SessionManager.get_default_session().persona_id is None
+    finally:
+        session.persona_id = None
 
 
 # §8.6 -- stop during generation
