@@ -116,9 +116,11 @@ These rules apply:
 `PersonaService` supports the OVOS `can_stop` / `stop_session` interface:
 
 ```python
-svc.can_stop(message)       # True while a streaming response is in progress
-svc.stop_session(session)   # Cancel an in-progress streaming query
+svc.can_stop(message)       # True while an answer streams or a persona is active
+svc.stop_session(session)   # Cancel the answer and dismiss the active persona
 ```
+
+"Stop" ends a persona conversation. The service clears `persona_id` in the session and emits `ovos.persona.dismissed`.
 
 Per-session streaming state is tracked in `self._active_sessions`.
 

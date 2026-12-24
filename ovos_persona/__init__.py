@@ -882,36 +882,50 @@ class PersonaService(ConfidenceMatcherPipeline, OVOSAbstractApplication):
         ovos-workshop requires ``can_stop`` of every skill that implements
         ``stop_session``: without it the stop pipeline's ``ovos.stop.ping`` raised
         ``NotImplementedError`` whenever the persona was the active skill, and
-        "stop" could not interrupt a persona answer. A persona is stoppable
-        exactly while an answer is still streaming for that session -- the state
-        ``stop_session`` clears.
+        "stop" could not interrupt a persona answer. The service has something
+        to stop while an answer is streaming for that session, and while the
+        session has an active persona that it serves (OVOS-PERSONA-1 §6).
 
         Parameters:
             message (Message): the stop ping; its session is resolved via SessionManager.
 
         Returns:
-            bool: ``True`` while a persona answer is streaming for the session.
+            bool: ``True`` when ``stop_session`` has an answer to stop or a persona to dismiss.
         """
         sess = SessionManager.get(message)
-        return bool(self._active_sessions.get(sess.session_id))
+        return (bool(self._active_sessions.get(sess.session_id))
+                or self.get_active_persona(message, include_default=False) in self.personas)
 
     def stop_session(self, session: Session):
         # since responses are streaming, this will exit the loop in hanle_persona_query
         """
-        Stop any active streaming response loop for the given session.
-        
-        Marks the session as inactive so ongoing streaming handlers (if any) will exit.
-        
+        Stop the streaming answer of the session and dismiss its active persona.
+
+        OVOS-PERSONA-1 §6: the stop dispatch clears ``persona_id``. The stop
+        Message carries the change, so the stop response has it too.
+
         Parameters:
-            session (Session): Session whose streaming responses should be stopped; the session's session_id is used.
-        
+            session (Session): Session to stop.
+
         Returns:
-            bool: `True` if a running session was active and was stopped, `False` otherwise.
+            bool: `True` if an answer was stopped or a persona was dismissed, `False` otherwise.
         """
-        if self._active_sessions.get(session.session_id):
+        stopped = bool(self._active_sessions.get(session.session_id))
+        if stopped:
             self._active_sessions[session.session_id] = False
-            return True
-        return False
+        persona = session.persona_id or self.active_personas.get(session.session_id)
+        if persona not in self.personas:
+            return stopped
+        LOG.info(f"Persona dismissed by stop: {persona}")
+        session.persona_id = None
+        self.active_personas.pop(session.session_id, None)
+        message = dig_for_message() or Message(f"{self.skill_id}.stop")
+        message.context["session"] = session.serialize()
+        # OVOS-PERSONA-1 §11: best-effort dismiss broadcast
+        self.bus.emit(message.forward("ovos.persona.dismissed",
+                                      {"persona_id": persona,
+                                       "session_id": session.session_id}))
+        return True
 
     # OVOS-PERSONA-1 §8.5 / §8.7 — out-of-band interfaces (bypass the pipeline)
     def handle_oob_query(self, message: Message):
