@@ -50,7 +50,7 @@ A satellite can send only the message types that its credential allows. The [plu
 
 The plugin registers `PersonaAgentProtocol` in the `hivemind.agent.protocol` entry point group. It uses the public `Persona` API, not `PersonaService`:
 
-- `Persona.get_messages()` builds the context from the memory of the persona. The HiveMind session id is the key, so each satellite session has its own history.
+- `Persona.get_messages()` builds the context from the memory of the persona. The HiveMind session id is the key, so each satellite session has its own history. For a HiveMind `QUERY` or `CASCADE`, `hivemind-core` gives the plugin no session id, so the persona answers each one without history.
 - `Persona.stream()` gives the answer. The plugin sends one `speak` message for each sentence.
 
 The voice commands that summon and release a persona belong to `PersonaService`, so they do not apply here. The server has one persona, and that persona answers every utterance.
