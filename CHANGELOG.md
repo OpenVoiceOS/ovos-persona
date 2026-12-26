@@ -1,8 +1,25 @@
 # Changelog
 
+## [0.10.3a2](https://github.com/OpenVoiceOS/ovos-persona/tree/0.10.3a2) (2026-12-26)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.10.3a1...0.10.3a2)
+
+**Merged pull requests:**
+
+- docs: rewrite the README and add a docs folder [\#313](https://github.com/OpenVoiceOS/ovos-persona/pull/313) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+- docs: a HiveMind query has no conversation history [\#304](https://github.com/OpenVoiceOS/ovos-persona/pull/304) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.10.3a1](https://github.com/OpenVoiceOS/ovos-persona/tree/0.10.3a1) (2026-12-23)
 
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.10.0a1...0.10.3a1)
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.10.2a1...0.10.3a1)
+
+## [0.10.2a1](https://github.com/OpenVoiceOS/ovos-persona/tree/0.10.2a1) (2026-12-23)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.10.1a1...0.10.2a1)
+
+## [0.10.1a1](https://github.com/OpenVoiceOS/ovos-persona/tree/0.10.1a1) (2026-12-23)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.10.0a1...0.10.1a1)
 
 **Merged pull requests:**
 
@@ -329,25 +346,13 @@
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.9.0a6...0.9.0a7)
 
-**Merged pull requests:**
-
-- test: unit-cover QuestionSolversService dispatch + fallback chain [\#180](https://github.com/OpenVoiceOS/ovos-persona/pull/180) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [0.9.0a6](https://github.com/OpenVoiceOS/ovos-persona/tree/0.9.0a6) (2026-06-20)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.9.0a5...0.9.0a6)
 
-**Merged pull requests:**
-
-- feat: pass persona config to the memory plugin [\#178](https://github.com/OpenVoiceOS/ovos-persona/pull/178) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [0.9.0a5](https://github.com/OpenVoiceOS/ovos-persona/tree/0.9.0a5) (2026-06-16)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.9.0a4...0.9.0a5)
-
-**Merged pull requests:**
-
-- fix: require ovos-plugin-manager\>=2.1.0 for opm.\* entry points and cap ovos-\* deps at next major [\#176](https://github.com/OpenVoiceOS/ovos-persona/pull/176) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [0.9.0a4](https://github.com/OpenVoiceOS/ovos-persona/tree/0.9.0a4) (2026-06-16)
 
@@ -379,15 +384,15 @@
 
 ## [0.7.5a1](https://github.com/OpenVoiceOS/ovos-persona/tree/0.7.5a1) (2026-06-05)
 
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.7.4a5...0.7.5a1)
-
-## [0.7.4a5](https://github.com/OpenVoiceOS/ovos-persona/tree/0.7.4a5) (2026-03-29)
-
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.7.4a4...0.7.4a5)
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.7.4a4...0.7.5a1)
 
 ## [0.7.4a4](https://github.com/OpenVoiceOS/ovos-persona/tree/0.7.4a4) (2026-03-29)
 
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.7.4a3...0.7.4a4)
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.7.4a5...0.7.4a4)
+
+## [0.7.4a5](https://github.com/OpenVoiceOS/ovos-persona/tree/0.7.4a5) (2026-03-29)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-persona/compare/0.7.4a3...0.7.4a5)
 
 ## [0.7.4a3](https://github.com/OpenVoiceOS/ovos-persona/tree/0.7.4a3) (2026-03-29)
 
