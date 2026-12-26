@@ -61,7 +61,7 @@ When the session has no `persona_id`, the service also looks at the persona that
 | `summon.intent` | "Start a conversation with Remote Llama" | `persona:summon` | sets `persona_id` when the name is a loaded persona |
 | `ask.intent` | "Ask Remote Llama about the speed of light" | `persona:query` | no change |
 | `list_personas.intent` | "What personas can I use" | `persona:list` | no change |
-| `active_persona.intent` | "Who is currently active" | `persona:check` | no change |
+| `active_persona.intent` | "Who is active" | `persona:check` | no change |
 | `Release.voc` | "Enough talking" | `persona:release` | clears `persona_id` |
 
 A match does not change the session that comes in. It returns a changed copy in `Match.updated_session`.
