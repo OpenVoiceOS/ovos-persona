@@ -1,22 +1,20 @@
-# Defining Personas
+# Defining personas
 
-Personas can be defined in two ways: as JSON files placed in the persona config directory, or as Python packages that register an `opm.plugin.persona` entry point.
+<!-- agent-hint
+covers: the persona JSON format, file locations, handler types, plugin personas
+source: ovos_persona/__init__.py, ovos_persona/solvers.py
+generated: no
+verify: python3 docs/check_examples.py
+see: persona.md, solvers.md
+-->
 
----
+This page shows how to write a persona.
+A persona comes from a JSON file of yours, or from an installed package.
 
-## User-Defined JSON Files
+## Example
 
-Place a `.json` file in the persona config directory (default: `~/.config/ovos_persona/`):
-
-```
-~/.config/ovos_persona/
-├── mychatbot.json
-└── researcher.json
-```
-
-The filename (without `.json`) is used as the persona name unless the JSON provides a `"name"` field.
-
-### Minimal Example
+Save this file as `~/.config/ovos_persona/mychatbot.json`.
+Change `api_url`, `key` and `model` to the values of your own OpenAI-compatible server.
 
 ```json
 {
@@ -24,91 +22,74 @@ The filename (without `.json`) is used as the persona name unless the JSON provi
   "handlers": ["ovos-chat-openai-plugin"],
   "ovos-chat-openai-plugin": {
     "api_url": "https://api.openai.com/v1",
-    "key": "sk-..."
+    "key": "sk-...",
+    "model": "gpt-4o-mini",
+    "system_prompt": "You give short and factual answers."
   }
 }
 ```
 
-### Full Example with Memory and Fallback
+Restart the service that runs the persona pipeline. Then say "connect me to MyChatBot".
+
+The service reads each `.json` file of the directory when it starts.
+The key `personas_path` selects another directory (see [configuration](../README.md#configuration)).
+The persona name is the `name` field, or the file name without `.json`.
+
+## A persona without a language model
+
+A persona can use retrieval plugins and a scripted chatbot, with no GPU.
+Install the plugins first, because a persona with a handler that is not installed does not load.
+
+```bash
+uv pip install --prerelease=allow ovos-wikipedia-plugin ovos-ddg-plugin ovos-wolfram-alpha-plugin ovos-wordnet-plugin ovos-solver-rivescript-plugin
+```
+
+```json
+{
+  "name": "OldSchoolBot",
+  "handlers": [
+    "ovos-wikipedia-plugin",
+    "ovos-ddg-plugin",
+    "ovos-wolfram-alpha-plugin",
+    "ovos-wordnet-plugin",
+    "ovos-solver-rivescript-plugin",
+    "ovos-solver-failure-plugin"
+  ],
+  "ovos-wolfram-alpha-plugin": {"appid": "YOUR-APPID"}
+}
+```
+
+The persona asks Wikipedia, DuckDuckGo and Wolfram Alpha, in that order.
+Wolfram Alpha needs your own `appid`.
+Then it looks up the words in WordNet, and then it asks the RiveScript chatbot.
+The last handler, `ovos-solver-failure-plugin`, answers with a fixed no-answer line, so the persona is not silent.
+
+## Memory
+
+A persona uses the [short-term memory](memory.md) unless you set `memory_module`.
+This persona keeps ten messages for each session and adds a system prompt to the context:
 
 ```json
 {
   "name": "Researcher",
-  "handlers": [
-    "ovos-chat-openai-plugin",
-    "ovos-wolfram-alpha-plugin",
-    "ovos-wikipedia-plugin"
-  ],
+  "handlers": ["ovos-chat-openai-plugin", "ovos-wikipedia-plugin"],
   "memory_module": "ovos-agents-short-term-memory-plugin",
   "ovos-agents-short-term-memory-plugin": {
     "max_history": 10,
-    "system_prompt": "You are a helpful research assistant. Answer factually and cite sources."
+    "system_prompt": "You are a research assistant. Answer with facts."
   },
   "ovos-chat-openai-plugin": {
     "api_url": "https://api.openai.com/v1",
     "key": "sk-...",
-    "model": "gpt-4",
     "allow_system_prompts": true
-  },
-  "ovos-wolfram-alpha-plugin": {
-    "appid": "..."
   }
 }
 ```
 
----
+The system prompt of the memory, and the context of other memory plugins, reach the chat model as system messages.
+`ovos-chat-openai-plugin` removes system messages unless `allow_system_prompts` is `true`, and it logs a warning.
 
-## Schema Reference
-
-| Key | Type | Required | Description |
-|---|---|---|---|
-| `name` | `str` | No | Display name (overrides filename) |
-| `handlers` | `List[str]` | **Yes** | Ordered list of utterance handler plugin entry point names |
-| `solvers` | `List[str]` | No | Alias for `handlers` |
-| `memory_module` | `str` | No | Memory plugin entry point name. Default: `ovos-agents-short-term-memory-plugin`. Set to `null` to disable. |
-| `<plugin_name>` | `dict` | No | Per-plugin config dict, passed directly to the plugin constructor |
-
-At least one entry in `handlers` / `solvers` is required. If a listed handler is not installed, the constructor raises `ImportError`. The service logs the error and does not load the persona.
-
----
-
-## Utterance Handler Types
-
-The `handlers` list may include plugins from any of these entry point groups:
-
-| Entry point group | Example plugin | Description |
-|---|---|---|
-| `opm.solver.question` | none | Q&A, answers single questions, no chat history |
-| `opm.solver.chat` | none | Chat solver with history support |
-| `opm.agents.chat` | `ovos-chat-openai-plugin`, `ovos-solver-rivescript-plugin`, `ovos-solver-failure-plugin` | Chat engine: an LLM, a scripted chatbot or a fixed answer |
-| `opm.agents.chat.multimodal` | none | Multimodal LLM engine |
-| `opm.agents.retrieval` | `ovos-wolfram-alpha-plugin`, `ovos-wikipedia-plugin` | RAG retrieval engine, answers directly with no LLM in front of it |
-| `opm.agents.retrieval.documents` | none | Document indexer for RAG |
-| `opm.agents.retrieval.qa` | none | QA indexer for RAG |
-
-Plugins are tried in the order listed in `handlers`. The first handler that returns a non-empty response wins.
-
----
-
-## Plugin Personas (Entry Points)
-
-Python packages can ship pre-defined personas via the `opm.plugin.persona` entry point group:
-
-```toml
-# pyproject.toml
-[project.entry-points."opm.plugin.persona"]
-"My Persona" = "my_package:my_persona_config"
-```
-
-Where `my_persona_config` is a `dict` with the same structure as the JSON format above. The entry point name is the persona name. The service does not read the `name` field of a plugin persona.
-
-Plugin personas are loaded after user JSON files. If a user file with the same name exists, the service ignores the plugin persona. All plugin personas can be disabled with `ignore_plugin_personas: true` in config.
-
----
-
-## Disabling Memory
-
-To create a stateless persona (no conversation history):
+To use no memory, set `memory_module` to `null` or `""`:
 
 ```json
 {
@@ -118,13 +99,8 @@ To create a stateless persona (no conversation history):
 }
 ```
 
-Each query is sent to the solver as a single message with no prior context.
-
----
-
-## Custom Memory Plugins
-
-Install any `opm.agents.memory` plugin and reference it by entry point name:
+To use another memory, install a plugin of the `opm.agents.memory` group and name its entry point.
+This example uses a plugin of [ovos-memory-plugins](https://github.com/OpenVoiceOS/ovos-memory-plugins):
 
 ```json
 {
@@ -146,12 +122,64 @@ Install any `opm.agents.memory` plugin and reference it by entry point name:
 }
 ```
 
-The short-term memory `system_prompt` and the context of memory plugins reach
-the chat model as system messages. `ovos-chat-openai-plugin` removes system
-messages unless `allow_system_prompts` is `true`, and logs
-`dropped 1 system message(s) before the request`. The long-term plugin calls
-the chat server at its own `api_url` to write the summaries. See the
-[Set up personas](set-up-personas.md) for measured runs.
+## Keys
+
+| Key | Required | Effect |
+| :--- | :--- | :--- |
+| `name` | no | the persona name. The file name when absent |
+| `handlers` | yes | the plugin entry point names, in the order to try them |
+| `solvers` | no | the same as `handlers`. The persona reads it when `handlers` is absent or empty |
+| `memory_module` | no | the memory plugin. `ovos-agents-short-term-memory-plugin` when absent |
+| `<plugin name>` | no | the configuration of that plugin |
+
+Do not set `"enabled": false` in the block of a plugin that `handlers` lists.
+The persona then fails at the first question. To turn a plugin off, remove its name from `handlers`.
+
+## Handler types
+
+`handlers` can name a plugin of these entry point groups:
+
+| Entry point group | Example | What it does |
+| :--- | :--- | :--- |
+| `opm.agents.chat` | `ovos-chat-openai-plugin`, `ovos-solver-rivescript-plugin`, `ovos-solver-failure-plugin` | a chat engine: a language model, a scripted chatbot or a fixed line |
+| `opm.agents.chat.multimodal` | | a multimodal chat engine |
+| `opm.agents.retrieval` | `ovos-wolfram-alpha-plugin`, `ovos-wikipedia-plugin` | a retrieval engine |
+| `opm.agents.retrieval.documents` | | a document index |
+| `opm.agents.retrieval.qa` | | a question and answer index |
+| `opm.solver.question` | | a question solver, with no chat history |
+| `opm.solver.chat` | | a chat solver |
+
+The solver groups are deprecated in `ovos-plugin-manager`.
+To port one, see [set up personas](set-up-personas.md#move-from-solver-plugins-to-agent-engines).
+
+## Plugin personas
+
+A Python package can supply a persona in the `opm.plugin.persona` entry point group:
+
+```toml
+[project.entry-points."opm.plugin.persona"]
+"My Persona" = "my_package:my_persona_config"
+```
+
+`my_persona_config` is a `dict` with the keys of the JSON file.
+The entry point name is the persona name. The service does not read the `name` field of a plugin persona.
+
+The service loads your files first. It ignores a plugin persona that has the name of one of your personas.
+`ignore_plugin_personas: true` turns all plugin personas off.
+
+## When a persona does not load
+
+The service logs `Failed to load` with the reason and skips the persona. These are the usual reasons:
+
+- A name in `handlers` is not installed.
+- `handlers` is absent or empty.
+- The memory plugin raises an error when it starts.
+
+A file that is not valid JSON stops the whole persona service from loading.
+Check each file, for example with `python3 -m json.tool FILE`.
+
+Two files with the same `name` give one persona, and the file that the service reads last wins
+([#288](https://github.com/OpenVoiceOS/ovos-persona/issues/288)).
 
 ---
-[← HiveMind](hivemind.md) · [Home](index.md)
+[Home](index.md) · [Next →](voice-commands.md)

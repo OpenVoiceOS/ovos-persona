@@ -1,118 +1,78 @@
-# QuestionSolversService
+# Solvers
 
-**Module:** `ovos_persona.solvers.QuestionSolversService`
+<!-- agent-hint
+covers: QuestionSolversService, the plugin types, the order, completion and failures
+source: ovos_persona/solvers.py
+generated: no
+verify: python3 docs/check_examples.py
+see: persona.md, defining-personas.md
+-->
 
-Manages the ordered pipeline of utterance handler plugins for a `Persona`. Tries each handler in order and returns the first successful response.
+This page describes `ovos_persona.solvers.QuestionSolversService`, which runs the plugins of a persona.
+It tries the plugins in order and stops at the first answer.
 
----
-
-## Supported Plugin Types
-
-`QuestionSolversService` supports seven plugin categories, all discovered via `ovos-plugin-manager`:
-
-| Entry point group | Base class | Chat history support | Streaming |
-|---|---|---|---|
-| `opm.solver.question` | `QuestionSolver` | No, last message only | Yes (`stream_utterances`) |
-| `opm.solver.chat` | `ChatMessageSolver` | Yes | Yes (`stream_chat_utterances`) |
-| `opm.agents.chat` | `ChatEngine` | Yes | Yes (`stream_sentences`) |
-| `opm.agents.chat.multimodal` | `MultimodalChatEngine` | Yes | Yes (`stream_sentences`) |
-| `opm.agents.retrieval` | `RetrievalEngine` | No, last message only | No |
-| `opm.agents.retrieval.documents` | `DocumentIndexerEngine` | No, last message only | No |
-| `opm.agents.retrieval.qa` | `QAIndexerEngine` | No, last message only | No |
-
-`QuestionSolversService` treats all plugin types the same way. It dispatches to the method that matches the plugin's class.
-
----
-
-## Plugin Ordering
-
-The `sort_order` parameter (set from the persona's `handlers` list) controls the order in which plugins are tried:
+## Example
 
 ```python
-service = QuestionSolversService(
-    config={"ovos-chat-openai-plugin": {"enabled": True}},
-    sort_order=["ovos-wolfram-alpha-plugin", "ovos-chat-openai-plugin"]
-)
+from ovos_plugin_manager.templates.agents import AgentMessage, MessageRole
+from ovos_persona.solvers import get_utterance_handler_plugins, QuestionSolversService
+
+keep = "ovos-solver-failure-plugin"
+config = {name: {"enabled": name == keep} for name in get_utterance_handler_plugins()}
+service = QuestionSolversService(config=config, sort_order=[keep])
+print(service.chat_completion([AgentMessage(MessageRole.USER, "hello")], lang="en-US"))
 ```
 
-If `sort_order` is empty, plugins are tried in `priority` order.
+A `QuestionSolversService` that you make yourself loads each installed handler plugin that its `config` does not disable.
+A `Persona` disables each plugin that its `handlers` list does not name.
 
-A plugin may still declare a `priority` attribute, and a lower value is still
-tried first, but the attribute is deprecated and no plugin has to declare one:
-neither `ChatEngine` nor `QuestionSolver` declares a default. A plugin that
-declares none sorts as 50, and plugins that share a value keep their load
-order.
+`get_utterance_handler_plugins()` returns the installed plugins of the seven groups as `{name: class}`.
 
-A `Persona` always passes `sort_order`, built from its `handlers` list, so this
-paragraph describes a service built directly.
+## Plugin types
 
-`stream_completion` stops after the first handler that yields at least one sentence. It does not try the remaining handlers.
+| Entry point group | Base class | The plugin gets | Method that the service calls |
+| :--- | :--- | :--- | :--- |
+| `opm.agents.chat` | `ChatEngine` | all messages | `continue_chat`, or `stream_sentences` |
+| `opm.agents.chat.multimodal` | `MultimodalChatEngine` | all messages | `continue_chat`, or `stream_sentences` |
+| `opm.agents.retrieval` | `RetrievalEngine` | the last message | `query` with `k=1` |
+| `opm.agents.retrieval.documents` | `DocumentIndexerEngine` | the last message | `query` with `k=1` |
+| `opm.agents.retrieval.qa` | `QAIndexerEngine` | the last message | `query` with `k=1` |
+| `opm.solver.chat` | `ChatMessageSolver` | all messages, as `AgentMessage` objects and not as dicts | `get_chat_completion`, or `stream_chat_utterances` |
+| `opm.solver.question` | `QuestionSolver` | the last message | `spoken_answer`, or `stream_utterances` |
 
----
+## Methods
 
-## `get_utterance_handler_plugins()`
+`chat_completion(messages, session_id="default", lang=None, units=None)` returns the first answer that is not empty,
+or `None`.
 
-```python
-from ovos_persona.solvers import get_utterance_handler_plugins
+`stream_completion(messages, session_id="default", lang=None, units=None)` yields the sentences of the first plugin
+that gives one. A retrieval plugin gives its first result as one piece.
 
-plugins = get_utterance_handler_plugins()
-# → {entry_point_name: PluginClass, ...}
-```
+An empty piece from a chat engine counts as an answer, so the next plugin does not run
+([#312](https://github.com/OpenVoiceOS/ovos-persona/issues/312)).
 
-Merges all seven plugin entry point groups into a single dict. Used by `Persona.__init__` to build the handler config.
+## Order
 
----
+`sort_order` gives the order. A persona sets it from its `handlers` list.
+Each name in `sort_order` must be a loaded plugin.
 
-## `chat_completion(messages, lang, units) → Optional[str]`
+With no `sort_order`, the service keeps the load order.
+A plugin with a `priority` attribute sorts by it, lowest first, and a plugin without one sorts as 50.
+`priority` is deprecated.
 
-Single-shot: tries each handler in order and returns the first non-empty string response.
+## Failures
 
-Dispatch logic:
+When a plugin raises an error, the service tries the next one.
+It logs the failure as information when a later plugin answers, and as an error when none does.
+`last_error` holds the last error of the call, or `None`.
 
-| Plugin type | Method called |
-|---|---|
-| `ChatEngine` / `MultimodalChatEngine` | `continue_chat(messages, ...)` → `response.content` |
-| `RetrievalEngine` / `DocumentIndexerEngine` / `QAIndexerEngine` | `query(last_message, k=1)` → first document |
-| `ChatMessageSolver` | `get_chat_completion(messages, ...)` |
-| `QuestionSolver` | `spoken_answer(last_message, ...)` (no history) |
-
----
-
-## `stream_completion(messages, lang, units) → Iterable[str]`
-
-Streaming: yields response sentences from the first handler that produces output. Stops trying further handlers once any handler yields at least one sentence.
-
-Dispatch logic:
-
-| Plugin type | Method called |
-|---|---|
-| `ChatEngine` / `MultimodalChatEngine` | `stream_sentences(messages, ...)` |
-| `RetrievalEngine` / `DocumentIndexerEngine` / `QAIndexerEngine` | `query(last_message, k=1)` → yields document |
-| `ChatMessageSolver` | `stream_chat_utterances(messages, ...)` |
-| `QuestionSolver` | `stream_utterances(last_message, ...)` (no history) |
-
----
+In a stream, an error after the first sentence cuts the answer short. No other plugin continues it.
 
 ## Configuration
 
-Each handler plugin is configured by its entry point name inside the persona config:
-
-```json
-{
-  "handlers": ["ovos-chat-openai-plugin", "ovos-wolfram-alpha-plugin"],
-  "ovos-chat-openai-plugin": {
-    "enabled": true,
-    "api_url": "https://api.openai.com/v1",
-    "key": "sk-..."
-  },
-  "ovos-wolfram-alpha-plugin": {
-    "enabled": true,
-    "appid": "..."
-  }
-}
-```
-
-Handlers not in the persona's `handlers` list are disabled regardless of their `enabled` key. If a handler listed in `handlers` is not installed, `ImportError` is raised during `load_plugins()`.
+`config` maps a plugin name to the configuration of that plugin.
+A persona takes these from the blocks of its [definition](defining-personas.md).
+A name in `config` that is enabled and not installed raises `ImportError`.
 
 ---
-[← Persona](persona.md) · [Home](index.md) · [Memory →](memory.md)
+[← Prev](persona.md) · [Home](index.md) · [Next →](memory.md)
