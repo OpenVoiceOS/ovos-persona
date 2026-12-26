@@ -149,7 +149,11 @@ See [several personas on one server](https://github.com/OpenVoiceOS/ovos-persona
 
 ## Move from solver plugins to agent engines
 
-Solver plugins load and answer, and each one logs a deprecation warning.
+A `QuestionSolver` plugin loads and answers.
+A `ChatMessageSolver` plugin gets `AgentMessage` objects, not the dicts that its class declares.
+A plugin that reads them as dicts raises an error, and the persona tries the next plugin.
+Each solver plugin logs a deprecation warning.
+
 Write an agent engine instead. The classes are in `ovos-plugin-manager`, in
 `ovos_plugin_manager.templates.agents`.
 

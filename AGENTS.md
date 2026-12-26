@@ -23,7 +23,7 @@ A persona is an ordered list of chat, retrieval and solver plugins.
 uv venv
 uv pip install --python .venv/bin/python --prerelease=allow -e '.[test]'
 .venv/bin/python -m pytest test
-ruff check
+uvx ruff@0.15.22 check
 python3 docs/check_examples.py
 ```
 
@@ -33,7 +33,7 @@ The CI workflow files are in `.github/workflows/`:
 | :--- | :--- |
 | `build-tests.yml` | the build, and the tests in `test/` with the `test` extra |
 | `coverage.yml` | the coverage of `ovos_persona` |
-| `lint.yml` | ruff |
+| `lint.yml` | ruff, at the release that the shared workflow in `OpenVoiceOS/gh-automations` pins |
 | `locale-check.yml` | a check of `ovos_persona/locale` |
 | `opm-check.yml` | a check of the plugin entry points |
 | `repo-health.yml`, `license_check.yml`, `pip_audit.yml` | the repository, the licenses and the dependency audit |

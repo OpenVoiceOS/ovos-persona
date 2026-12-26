@@ -27,7 +27,7 @@ The plugin has three stages. Put them in `intents.pipeline` (see [configuration]
 
 | Stage ID | What it matches |
 | :--- | :--- |
-| `ovos-persona-pipeline-plugin-high` | a release phrase, a voice command of the intent files, and each utterance of a session with an active persona |
+| `ovos-persona-pipeline-plugin-high` | a release phrase, a voice command of the intent files, and each utterance of a session with an active persona. In a language that is near none of the configured languages, it can match only a release phrase |
 | `ovos-persona-pipeline-plugin-medium` | a release phrase, and a loaded persona name together with summon words, or with ask words and opinion words |
 | `ovos-persona-pipeline-plugin-low` | the matches of `-medium`, each utterance of a session with an active persona, and, with `handle_fallback`, each other utterance |
 
@@ -37,7 +37,9 @@ This is the order of the `-high` stage:
 flowchart TD
     U[Utterance] --> R{Persona active and<br/>release phrase?}
     R -- yes --> REL[persona:release]
-    R -- no --> I{Intent file match<br/>at or above min_intent_confidence?}
+    R -- no --> G{Language near a<br/>configured language?}
+    G -- no --> N
+    G -- yes --> I{Intent file match<br/>at or above min_intent_confidence?}
     I -- yes --> CMD[persona:summon, persona:query,<br/>persona:list or persona:check]
     I -- no --> A{Persona active?}
     A -- no --> N[no match]
@@ -122,7 +124,7 @@ It takes the locale directory nearest to each language.
 | pt-BR | `pt-BR` | all | "quero falar com Remote Llama" |
 | es-CO | none | the files of a Spanish directory | |
 | fr-FR | `fr-FR` | all | "laisse-moi parler avec Remote Llama" |
-| it-IT | `it-IT` | only the active persona question and release | "con chi sto parlando" |
+| it-IT | `it-IT` | only the active persona question and release. Both have no Italian answer, so OVOS speaks the name of the dialog file | "con chi sto parlando" |
 | de-DE | `de-DE` | all | "lass mich mit Remote Llama reden" |
 | nl-NL | `nl-NL` | all, but 3 of the 8 `ask` sentences give no question | "praten met Remote Llama" |
 | da-DK | `da-DK` | all | "jeg vil tale med Remote Llama" |

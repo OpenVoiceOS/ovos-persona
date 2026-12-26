@@ -37,7 +37,7 @@ A `Persona` disables each plugin that its `handlers` list does not name.
 | `opm.agents.retrieval` | `RetrievalEngine` | the last message | `query` with `k=1` |
 | `opm.agents.retrieval.documents` | `DocumentIndexerEngine` | the last message | `query` with `k=1` |
 | `opm.agents.retrieval.qa` | `QAIndexerEngine` | the last message | `query` with `k=1` |
-| `opm.solver.chat` | `ChatMessageSolver` | all messages | `get_chat_completion`, or `stream_chat_utterances` |
+| `opm.solver.chat` | `ChatMessageSolver` | all messages, as `AgentMessage` objects and not as dicts | `get_chat_completion`, or `stream_chat_utterances` |
 | `opm.solver.question` | `QuestionSolver` | the last message | `spoken_answer`, or `stream_utterances` |
 
 ## Methods

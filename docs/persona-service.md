@@ -118,6 +118,11 @@ The service handles these messages:
 | `ovos.persona.query` | `persona_id`, `utterance` | answers one question outside the pipeline. The session does not change |
 | `ovos.persona.list` | | lists the personas |
 
+The service also handles `ovos.persona.register` and `ovos.persona.deregister`.
+They add and remove a persona in memory.
+The code and the [persona specification](https://github.com/OpenVoiceOS/architecture/blob/dev/persona.md)
+differ on these two messages.
+
 It sends these messages:
 
 | Message | Payload |

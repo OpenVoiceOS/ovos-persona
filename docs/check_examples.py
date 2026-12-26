@@ -17,7 +17,7 @@ INIT = (PACKAGE / "__init__.py").read_text(encoding="utf-8")
 MEMORY = (PACKAGE / "memory.py").read_text(encoding="utf-8")
 SOLVERS = (PACKAGE / "solvers.py").read_text(encoding="utf-8")
 PROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
-# no settled specification: the pages leave these out
+# no settled specification: the tables leave these out, and the page names them
 UNDOCUMENTED = {"ovos.persona.register", "ovos.persona.deregister"}
 
 errors = []
@@ -93,6 +93,8 @@ def bus_messages():
     handled = set(re.findall(r"(?:add_event|bus\.on)\(['\"]([\w.:]+)['\"]", INIT)) - UNDOCUMENTED
     documented = {code(r[0]) for r in table("docs/persona-service.md", ["Message", "Payload", "Effect"])}
     check("handled messages", documented == handled, f"page {sorted(documented)}, code {sorted(handled)}")
+    for message in sorted(UNDOCUMENTED):
+        check("named message", f"`{message}`" in page("docs/persona-service.md"), message)
     emitted = set(re.findall(r"(?:reply|forward)\(\"(ovos\.persona\.[\w.]+)\"", INIT))
     emitted = {m for m in emitted if not m.startswith(tuple(f"{u}." for u in UNDOCUMENTED))}
     sent = {code(r[0]) for r in table("docs/persona-service.md", ["Message", "Payload"])}
@@ -180,6 +182,9 @@ def languages():
               support)
         if support.startswith(("all", "summon")):
             check(f"{lang} files", files == full, str(sorted(full - files)))
+        if "name of the dialog file" in support:
+            answers = {"active_persona.dialog", "no_active_persona.dialog", "release_persona.dialog"}
+            check(f"{lang} answers", answers <= full - files, str(sorted(answers & files)))
         if example:
             sentence = example.strip('"')
             check(f"{lang} example", any(matches(path.name, f, sentence) for f in files
