@@ -157,11 +157,12 @@ Each solver plugin logs a deprecation warning.
 Write an agent engine instead. The classes are in `ovos-plugin-manager`, in
 `ovos_plugin_manager.templates.agents`.
 
-| Solver base class | Agent base class | Method to implement |
+| Solver base class | Agent base class | Methods to implement |
 | :--- | :--- | :--- |
 | `QuestionSolver` | `ChatEngine` | `continue_chat(messages, session_id, lang, units, tools)` |
 | `ChatMessageSolver` | `ChatEngine` | `continue_chat(messages, session_id, lang, units, tools)` |
-| `CorpusSolver`, `QACorpusSolver` | `RetrievalEngine` | `query(query, lang, k)` |
+| `CorpusSolver` | `DocumentIndexerEngine` | `ingest_corpus(corpus)` with a list of texts, and `query(query, lang, k)` |
+| `QACorpusSolver` | `QAIndexerEngine` | `ingest_corpus(corpus)` with a dict of question to answer, and `query(query, lang, k)` |
 
 This script holds a solver and its port side by side:
 
