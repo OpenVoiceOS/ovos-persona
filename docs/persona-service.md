@@ -1,198 +1,182 @@
-# PersonaService
+# Persona service
 
-**Module:** `ovos_persona.PersonaService`
+<!-- agent-hint
+covers: PersonaService construction, persona loading, the default persona, bus messages, markup, memory, stop
+source: ovos_persona/__init__.py, ovos_persona/markup.py, pyproject.toml
+generated: no
+verify: python3 docs/check_examples.py
+see: voice-commands.md, persona.md
+-->
 
-`PersonaService` is simultaneously a `ConfidenceMatcherPipeline` plugin and an `OVOSAbstractApplication`. It acts as a pipeline stage that intercepts utterances, matches persona-management intents, and routes queries to the appropriate `Persona`.
+This page describes `ovos_persona.PersonaService`, the object that the pipeline runs.
+It is a `ConfidenceMatcherPipeline` plugin and an `OVOSAbstractApplication` with the skill id `persona.openvoiceos`.
 
----
-
-## Constructor
+## Example
 
 ```python
 from ovos_persona import PersonaService
+from ovos_utils.fakebus import FakeBus
 
-svc = PersonaService(bus=bus, config=config)
+svc = PersonaService(bus=FakeBus(), config={"personas_path": "/home/ovos/personas",
+                                            "ignore_plugin_personas": True})
+for sentence in svc.query("what is the speed of light", "MyChatBot"):
+    print(sentence)
 ```
 
-`ovos-core` passes the section `intents.ovos-persona-pipeline-plugin` of `mycroft.conf` as `config`. When `config` is empty or not given, the service reads the section `intents.persona`.
+`MyChatBot` is a persona file in that directory (see [defining personas](defining-personas.md)).
 
-On construction:
-1. Loads personas from `personas_path` (user JSON files) and from plugin entry points (`opm.plugin.persona`)
-2. Trains padatious/padacioso intent matchers for all configured languages
-3. Registers bus event handlers
+## Entry points
 
----
+| Group | Name | Object |
+| :--- | :--- | :--- |
+| `opm.pipeline` | `ovos-persona-pipeline-plugin` | `ovos_persona:PersonaService` |
+| `opm.agents.memory` | `ovos-agents-short-term-memory-plugin` | `ovos_persona.memory:BasicShortTermMemory` |
 
-## Persona Loading
+## Construction
 
-```python
-svc.load_personas(personas_path=None)
-```
+`PersonaService(bus=None, config=None)` loads the personas, builds the intent matchers and subscribes to the bus.
+With no `bus`, it makes a `FakeBus`.
 
-Two sources are merged, with user files taking priority:
+`ovos-core` gives it the section `intents.ovos-persona-pipeline-plugin` of `mycroft.conf` as `config`.
+With an empty or absent `config`, it reads `intents.persona`.
+The keys are in the [README](../README.md#configuration).
 
-1. **User-defined JSON files**: all `.json` files in `personas_path` (default: `~/.config/ovos_persona/`). If the JSON has a `"name"` field, it is used as the persona name. Otherwise the filename (without `.json`) is used.
+## Persona loading
 
-2. **Plugin personas**: discovered through `find_persona_plugins()` (entry point group `opm.plugin.persona`). Skipped if `ignore_plugin_personas: true`, or if a user file with the same name was already loaded.
+The service loads two sources:
 
-`persona_blacklist` skips personas from both sources. It compares the file name without `.json` for a user persona, and the entry point name for a plugin persona. It does not check the `name` field ([#271](https://github.com/OpenVoiceOS/ovos-persona/issues/271)).
+1. The `.json` files in `personas_path`. It makes the directory if it does not exist.
+2. The plugin personas of the `opm.plugin.persona` entry point group.
 
-```python
-# Register/remove at runtime
-svc.register_persona("MyBot", persona_config_dict)
-svc.deregister_persona("MyBot")
-```
+Your files win over a plugin persona with the same name.
+The rules for the files are in [defining personas](defining-personas.md).
 
----
+`load_personas(personas_path=None)` does the same from Python.
+`register_persona(name, config)` adds a persona, or replaces the one with that name.
+It raises an error when the definition does not load.
+`deregister_persona(name)` removes a persona.
+It resolves the name like a spoken name, so a near name also removes a persona.
+The service keeps these changes in memory only.
 
-## Intent Matching (Pipeline Integration)
+## Default persona
 
-`PersonaService` implements all three pipeline confidence levels:
+`default_persona` names a persona for a question when no persona is named or active.
+The service resolves the value like a spoken name.
+With no value, the first loaded persona is the default.
+A value that is near no loaded persona gives no default persona.
 
-### `match_high(utterances, lang, message)`
-
-Runs the utterance through the language-appropriate padatious/padacioso container. Handles:
-
-- **`summon.intent`** → `persona:summon`, if the persona name is in the match entities
-- **`ask.intent`** → `persona:query`, if both the persona name and the query are present and the persona exists
-- **`list_personas.intent`** → `persona:list`
-- **`active_persona.intent`** → `persona:check`
-- Release vocabulary → `persona:release`, if a persona is currently active
-- **Active persona passthrough**: if a persona is active and no management intent matches, delegates to `match_low`
-
-Minimum confidence is controlled by `min_intent_confidence` (default `0.6`).
-
-### `match_medium(utterances, lang, message)`
-
-Adapt-like keyword fallback for when padatious confidence is insufficient. Checks if any persona name appears in the utterance and combines it with `ask`/`opinion` or `summon` vocabulary matches to produce intent matches.
-
-### `match_low(utterances, lang, message)`
-
-Routes directly to the active persona (or default persona if `handle_fallback: true`). It tries `match_medium` first. It returns `None` when the active `persona_id` of the session is not a loaded persona. It also returns `None` when there is no active persona and `handle_fallback` gives no default persona. Otherwise it matches every utterance, so use it as a last-resort stage only.
-
----
-
-## Persona Name Fuzzy Matching
-
-```python
-svc.match_persona("ChatGPT")   # → closest registered persona name
-```
-
-An exact persona name wins first, then a name that differs only in letter case. Otherwise the match uses `MatchStrategy.PARTIAL_TOKEN_SET_RATIO` with a minimum score of `0.7`. When two names share the best score, the one with the higher `MatchStrategy.TOKEN_SET_RATIO` score wins. Returns `None` if no persona is close enough or the name is empty.
-
----
-
-## Change the Default Persona While Running
-
-Write the name of a loaded persona to `default_persona` in the persona section of the device configuration. The next utterance uses it. A restart is not necessary.
+A service that `ovos-core` loads reads `default_persona` at each use.
+Thus a change applies at the next utterance, with no restart:
 
 ```json
-{"intents": {"persona": {"default_persona": "Bob"}}}
+{"intents": {"ovos-persona-pipeline-plugin": {"default_persona": "Bob"}}}
 ```
-
-`PersonaService.default_persona` reads the option each time. It uses the section `intents.ovos-persona-pipeline-plugin`. When that section is absent or empty, it uses `intents.persona`.
 
 The value arrives through `ovos-config`:
 
 | Change | Applies in |
-|---|---|
-| Edit of a watched configuration file, for example `mycroft.conf` or `runtime.conf` | `ovos-core`, which starts the file watcher |
-| `configuration.patch` on the bus | A process that calls `Configuration.set_config_update_handlers(bus)`. `ovos-core` does not call it |
+| :--- | :--- |
+| an edit of a configuration file that the process watches | `ovos-core`, which starts the file watcher |
+| `configuration.patch` on the bus | a process that calls `Configuration.set_config_update_handlers(bus)` |
 
-A `configuration.patch` payload replaces the whole `intents` key of earlier patches. Send the complete value of that key.
+A `configuration.patch` replaces the whole `intents` key of earlier patches, so send the complete key.
 
-These rules apply:
+A session with a `persona_id` keeps its persona.
+A change to another key needs a restart.
+A service that gets a `config` of its own from a program uses that dictionary and ignores the device configuration.
 
-- A session with a `persona_id` keeps its persona. Only a session without one gets the new default.
-- A name that matches no loaded persona gives no default persona. The service does not use a different persona in its place.
-- The service reads the persona files at startup only. Send `ovos.persona.register` to add a persona while the service runs.
-- Restart the service after a change to another option in the section, `handle_fallback` included.
-- A `PersonaService` that gets its own `config` dictionary from an embedding program uses that dictionary. It ignores the device configuration.
+## Which persona answers
+
+For a `persona:query` message, the service takes the first of these:
+
+1. The `persona` value of the message data, resolved like a spoken name.
+2. The `persona_id` of the session.
+3. The persona that the service activated for that session id.
+4. The default persona.
+
+The question is `data.query` when the message has it, else `data.utterance`.
+The language is the language of the message.
+
+## Query from Python
+
+`query(utterance, persona_id, sess=None, lang=None)` gives the answer of one persona in pieces.
+`persona_id` must be the exact name of a loaded persona, else the result is empty.
+With no `lang`, it uses the language of the session.
+It reads the memory of the session, and it does not record the exchange.
+
+## Bus messages
+
+The service handles these messages:
+
+| Message | Payload | Effect |
+| :--- | :--- | :--- |
+| `persona:query` | `utterance`, or `query`. Optional: `persona`, `lang` | asks the persona and speaks each sentence |
+| `persona:summon` | `persona` | activates the persona for the session |
+| `persona:list` | | speaks the persona names |
+| `persona:check` | | speaks the name of the active persona |
+| `persona:release` | | releases the active persona |
+| `ovos.persona.query` | `persona_id`, `utterance` | answers one question outside the pipeline. The session does not change |
+| `ovos.persona.list` | | lists the personas |
+
+It sends these messages:
+
+| Message | Payload |
+| :--- | :--- |
+| `ovos.persona.answer` | `persona_id`, `utterance`, `response`. The `response` is `null` when the persona is unknown or gives no answer ([#279](https://github.com/OpenVoiceOS/ovos-persona/issues/279)) |
+| `ovos.persona.list.response` | `pipeline_id` (`persona.openvoiceos`) and `personas`, a list of `{persona_id, name}` |
+| `ovos.persona.activated` | `persona_id`, `session_id`. Sent after a summon |
+| `ovos.persona.dismissed` | `persona_id`, `session_id`. Sent after a release |
+
+`ovos.persona.query` resolves `persona_id` like a spoken name.
+
+It speaks through OVOS with these dialogs:
+
+| Dialog | When |
+| :--- | :--- |
+| `activated_persona` | a persona becomes active |
+| `release_persona` | a persona is released |
+| `active_persona` | the answer to "which persona is active" |
+| `no_active_persona` | no persona is active |
+| `unknown_persona` | the persona is not loaded |
+| `no_personas` | no persona is loaded |
+| `list_personas` | before the persona names |
+| `persona_error` | the persona gave no answer |
+
+## Markup in answers
+
+An answer can come from a language model or a web page. `query()` removes its markup with
+`ovos_persona.markup`, so a speech engine does not read it as SSML or as phonemes:
+
+- Tags become a space, also tags written as entities and tags cut between two pieces of a stream.
+- Entities become their characters. For example, `&amp;` becomes `&`.
+- A space goes inside `[[` and `]]`, and after each other `<` that could open a tag.
+
+Comparisons such as `a < b` do not change.
+A piece that ends inside a tag or an entity waits for the next one, for at most 16 pieces or 500 characters.
+
+`Persona.chat()`, `Persona.stream()` and `QuestionSolversService` return the text as the plugin wrote it.
+Before you speak that text, use `strip_markup()` or `strip_markup_stream()`.
+
+## Memory
+
+The `persona:query` handler records each exchange that it answers, in the memory of the persona that answered.
+It records the question and the spoken sentences as one pair, keyed by the `session_id`.
+It does not record a stopped answer, a question with no answer, `query()` or `ovos.persona.query`.
+
+The service does not listen to `recognizer_loop:utterance` or `speak`.
+A skill reply does not go into the memory of a persona.
+
+The handler records the exchange before it returns, so the memory write ends before the handler is done.
+
+## Stop and shutdown
+
+`can_stop(message)` is `True` while an answer is in progress for the session.
+`stop_session(session)` stops that answer.
+When a handler raises an error during an answer, the service can keep the session marked as answering
+([#145](https://github.com/OpenVoiceOS/ovos-persona/issues/145)).
+The other limits of stop are in [voice commands](voice-commands.md#stop).
+
+`shutdown()` removes the bus subscriptions of the service.
 
 ---
-
-## Session Management
-
-`PersonaService` supports the OVOS `can_stop` / `stop_session` interface:
-
-```python
-svc.can_stop(message)       # True while a streaming response is in progress
-svc.stop_session(session)   # Cancel an in-progress streaming query
-```
-
-Per-session streaming state is tracked in `self._active_sessions`.
-
----
-
-## Markup in Answers
-
-An answer is text from a language model, a web page or another handler. `PersonaService.query()` removes its markup (`ovos_persona.markup`) before the service speaks it, sends it as `ovos.persona.answer` or records it in memory:
-
-- tags are replaced by a space, also tags written as entities (`&lt;break/&gt;`) and tags cut between two pieces of a stream. A tag is a comment or declaration, a closing or self-closing tag, a single word in angle brackets, or a name followed only by attributes with values (`time="1s"`, or `time=1s` without spaces)
-- entities are decoded (`&amp;` becomes `&`)
-- a space goes into `[[` and `]]`, which a speech engine reads as raw phonemes, and after any other `<` that could open a tag (`a<b and c>d` becomes `a< b and c>d`)
-
-Other writing is unchanged, including comparisons such as `a < b`. A piece that ends inside a tag or an entity waits for the next one, for at most 16 pieces or 500 characters.
-
-`Persona.stream()`, `Persona.chat()` and `QuestionSolversService` return what the handler wrote. Code that speaks their output can call `strip_markup()` or `strip_markup_stream()`; code that joins the pieces of a stream cleans the result once more.
-
----
-
-## Memory Integration
-
-`handle_persona_query` records the exchange it handled. When the answer is complete, it calls `Persona.remember(utterance, answer, sess)` on the persona that answered. This is one `update_history` call with the user message and the assistant message, keyed by the `session_id` of the query message. The answer is the spoken sentences joined with a space.
-
-The service does not listen to `recognizer_loop:utterance` or `speak`. The memory of a persona holds only the exchanges that persona answered. A reply from a skill, or a turn with another persona, never enters it. An answer that the user stopped, and a query that produced no answer, are not recorded. `PersonaService.query()` and the `ovos.persona.query` out-of-band request do not record.
-
-A memory plugin receives a whole exchange per call. It does not need to buffer.
-
-The handler records the exchange before it returns, so `ovos.utterance.handled` waits for the memory write. A text client that sends its next turn after that signal always finds the last exchange in memory. A backend that extracts facts with a language model adds its extraction time to the wait.
-
----
-
-## Intent Files (Locale)
-
-Built-in intents are loaded from `ovos_persona/locale/{lang}/`:
-
-| File | Intent | Description |
-|---|---|---|
-| `summon.intent` | `persona:summon` | "activate {persona}", "switch to {persona}" |
-| `ask.intent` | `persona:query` | "ask {persona} {utterance}" |
-| `list_personas.intent` | `persona:list` | "what personas are available" |
-| `active_persona.intent` | `persona:check` | "which persona is active" |
-
-Templates use bracket expansion (`[word1|word2]`). Training uses padatious when installed, falling back to padacioso.
-
----
-
-## Bus Events Handled
-
-| Event | Handler | Description |
-|---|---|---|
-| `persona:query` | `handle_persona_query` | Send the question to the persona and speak the result. The question is `data.query` when the user named the persona, else `data.utterance` |
-| `persona:summon` | `handle_persona_summon` | Set active persona |
-| `persona:list` | `handle_persona_list` | Speak all persona names |
-| `persona:check` | `handle_persona_check` | Speak currently active persona |
-| `persona:release` | `handle_persona_release` | Clear active persona |
-| `ovos.persona.query` | `handle_oob_query` | Out-of-band question (§8.5), answered on `ovos.persona.answer` |
-| `ovos.persona.list` | `handle_persona_list_request` | The personas this service has (§8.7), answered on `ovos.persona.list.response` |
-| `ovos.persona.register` | `handle_register_request` | Register a persona while running: `{persona_id, persona}` (a persona definition, as in a JSON file). Answered on `ovos.persona.register.response` `{persona_id, registered, error?}`. In memory only. A blacklisted name is refused. A `persona_id` that is already registered is refused and the registered persona stays; both checks ignore case |
-| `ovos.persona.deregister` | `handle_deregister_request` | Remove a persona while running: `{persona_id}`, exact name (case-insensitive). Answered on `ovos.persona.deregister.response` `{persona_id, deregistered}` |
-
-## Bus Events Emitted
-
-All speech output uses `self.speak()` / `self.speak_dialog()` from `OVOSAbstractApplication`. Dialog keys:
-
-| Dialog key | When |
-|---|---|
-| `activated_persona` | Persona summoned |
-| `release_persona` | Persona released |
-| `active_persona` | Responding to active persona check |
-| `no_active_persona` | No persona is active |
-| `unknown_persona` | Requested persona not found |
-| `no_personas` | No personas are loaded |
-| `list_personas` | Prefix before listing persona names |
-| `persona_error` | Persona failed to produce an answer |
-
----
-[Home](index.md) · [Persona →](persona.md)
+[← Prev](set-up-personas.md) · [Home](index.md) · [Next →](persona.md)

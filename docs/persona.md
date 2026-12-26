@@ -1,103 +1,78 @@
-# Persona
+# Persona class
 
-**Module:** `ovos_persona.Persona`
+<!-- agent-hint
+covers: the Persona class, its constructor, methods and memory behaviour
+source: ovos_persona/__init__.py
+generated: no
+verify: python3 docs/check_examples.py
+see: defining-personas.md, solvers.md
+-->
 
-`Persona` is the runtime representation of a single named AI personality. It holds the ordered solver pipeline for answering queries and optionally a memory plugin for maintaining conversation history.
+This page shows how to ask a persona from Python, without the pipeline.
+The class is `ovos_persona.Persona`.
 
----
+## Example
+
+```python
+from ovos_bus_client.session import Session
+from ovos_persona import Persona
+from ovos_persona.markup import strip_markup_stream
+
+persona = Persona("MyChatBot", {
+    "handlers": ["ovos-chat-openai-plugin"],
+    "ovos-chat-openai-plugin": {"api_url": "http://localhost:8080/v1", "model": "my-model"},
+})
+session = Session("kitchen", lang="en-US")
+
+messages = persona.get_messages("what is a mesh network", session)
+answer = []
+for sentence in strip_markup_stream(persona.stream(messages, session)):
+    print(sentence)
+    answer.append(sentence)
+if answer:
+    persona.remember("what is a mesh network", " ".join(answer), session)
+```
 
 ## Constructor
 
-```python
-from ovos_persona import Persona
+`Persona(name, config, blacklist=None)`
 
-persona = Persona(name="MyChatBot", config={...}, blacklist=[])
-```
+| Parameter | Meaning |
+| :--- | :--- |
+| `name` | the persona name |
+| `config` | the persona definition, as in a [JSON file](defining-personas.md) |
+| `blacklist` | plugin names not to load. Do not give a name that `handlers` lists, because the persona then fails at the first question |
 
-| Parameter | Description |
-|---|---|
-| `name` | Display name of the persona |
-| `config` | Persona config dict (from JSON file or plugin) |
-| `blacklist` | List of solver plugin names to never load for this persona |
+The constructor raises `ValueError` when the definition lists no handler.
+It raises `ImportError` when a listed handler is not installed.
+It raises the error of a memory plugin that does not start.
 
-Raises `ValueError` if the config provides no handler plugins.
+## Methods
 
----
+| Method | Result |
+| :--- | :--- |
+| `get_messages(utterance, sess)` | the messages for the plugins: the memory context, or only the question when there is no memory |
+| `chat(messages, sess, lang=None)` | the first complete answer, or `None` when no plugin answers |
+| `stream(messages, sess, lang=None)` | the answer of one plugin, in sentences as they arrive |
+| `remember(utterance, answer, sess)` | records one question and answer in the memory of the session |
 
-## Configuration Keys
+`chat` and `stream` use the language of the session when you give no `lang`.
+They give the unit system of the session to the plugins.
+`chat` and `stream` do not record. Call `remember` after the answer.
 
-| Key | Description |
-|---|---|
-| `handlers` | Ordered list of utterance handler plugin entry point names (preferred key) |
-| `solvers` | Alias of `handlers` |
-| `memory_module` | Entry point name of the memory plugin (default: `ovos-agents-short-term-memory-plugin`) |
-| `<plugin_name>` | Per-plugin configuration dict passed to each handler |
-
-```json
-{
-  "name": "MyChatBot",
-  "handlers": [
-    "ovos-chat-openai-plugin",
-    "ovos-wolfram-alpha-plugin"
-  ],
-  "ovos-chat-openai-plugin": {
-    "api_url": "https://api.openai.com/v1",
-    "key": "sk-..."
-  },
-  "memory_module": "ovos-agents-short-term-memory-plugin"
-}
-```
-
----
+The plugins run in the order of `handlers` (see [solvers](solvers.md)).
+When no plugin answers, `persona.solvers.last_error` holds the last error that a plugin raised, or `None`.
 
 ## Memory
 
-If `memory_module` is set (and not empty), the plugin is loaded via `load_memory_plugin()`. The default is `BasicShortTermMemory` from this package.
+`memory_module` names a plugin of the `opm.agents.memory` group.
+The default is the [short-term memory](memory.md) of this package.
+An empty value or `null` turns memory off.
 
-If the plugin is not installed, the persona answers without memory and looks for the plugin again on each question, logging a warning each time. Installing it takes effect on the next question, with no restart. If a plugin found this way raises in its constructor, the question is still answered without memory and the next question tries again.
-
-This applies only to a plugin that was missing at startup. A constructor that raises while the persona is being created stops that persona from loading: `PersonaService.load_personas` logs the error and skips it, and `register_persona` raises it.
-
-Set `memory_module` to `null` or `""` to disable memory entirely:
-
-```json
-{
-  "name": "Stateless",
-  "handlers": ["ovos-chat-openai-plugin"],
-  "memory_module": null
-}
-```
-
-Without memory, each utterance is sent to the solver as a single `USER` message with no history context.
+When the memory plugin is not installed, the persona answers without memory.
+It looks for the plugin again at each question and logs a warning.
+After you install the plugin, the next question uses it, with no restart.
+If a plugin that arrives this way does not start, the persona answers without memory and tries again later.
 
 ---
-
-## Key Methods
-
-### `get_messages(utterance, sess) → List[AgentMessage]`
-
-Build the message list to send to the solver:
-- **With memory**: calls `memory.build_conversation_context(utterance, sess.session_id)` — prepends system prompt and prior history
-- **Without memory**: returns `[AgentMessage(MessageRole.USER, utterance)]`
-
-### `chat(messages, sess, lang=None) → str`
-
-Single-shot completion. Returns the first complete answer as a string, or `None` when no handler answers.
-
-### `stream(messages, sess, lang=None) → Iterable[str]`
-
-Streaming completion. Yields response sentences as they are produced. `PersonaService.handle_persona_query()` uses it to speak answers incrementally, and so does [hivemind-persona-agent-plugin](hivemind.md).
-
-Both methods delegate to `QuestionSolversService`, passing `lang` and `sess.system_unit`. `lang` is the language of the utterance. When it is omitted, the methods use `sess.lang`.
-
----
-
-## Repr
-
-```python
-repr(persona)
-# → "Persona(MyChatBot:['ovos-wolfram-alpha-plugin', 'ovos-chat-openai-plugin'])"
-```
-
----
-[← PersonaService](persona-service.md) · [Home](index.md) · [Solvers →](solvers.md)
+[← Prev](persona-service.md) · [Home](index.md) · [Next →](solvers.md)
