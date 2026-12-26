@@ -1,280 +1,167 @@
-# OVOS-Persona
+# ovos-persona
 
-The **`PersonaPipeline`** brings multi-persona management to OpenVoiceOS (OVOS), enabling interactive conversations with virtual assistants. 🎙️ With personas, you can customize how queries are handled by assigning specific solvers to each persona.  
+<!-- agent-hint
+covers: what the plugin does, how to install and configure it, the voice commands and one Python example
+source: ovos_persona/__init__.py, ovos_persona/locale/en-US/, pyproject.toml
+generated: no
+verify: python3 docs/check_examples.py
+see: docs/index.md
+-->
 
----
+`ovos-persona` is a pipeline plugin for [OpenVoiceOS](https://openvoiceos.org) that answers you with a persona.
+A persona is a named JSON definition with an ordered list of chat, retrieval or solver plugins.
+The persona tries the plugins in order until one answers.
+The package also gives the `Persona` class for use from Python.
 
-## 🚀 TLDR - Quick Start
-
-- update core and install persona
-    ```bash
-    pip install -U ovos-core>=0.5.1 ovos-persona
-    ```
-- install/update plugins and skills
-    ```bash
-    pip install -U skill-wolfie ovos-skill-wikipedia ovos-skill-wikihow skill-wordnet ovos-openai-plugin
-    ```
-- uninstall chatgpt skill
-    ```bash
-    pip uninstall skill-ovos-fallback-chatgpt
-    ```
-- edit mycroft.conf
-    > ⚠️ don't just copy paste, the `"..."` is a placeholder and invalid. adjust to your existing pipeline config
-    ```json
-    {
-      "intents": {
-          "persona": {
-            "handle_fallback":  true,
-            "default_persona": "Remote Llama",
-            "short-term-memory": true
-          },
-          "pipeline": [
-              "stop_high",
-              "converse",
-              "ocp_high",
-              "padatious_high",
-              "adapt_high",
-              "ovos-persona-pipeline-plugin-high",
-              "ocp_medium",
-              "...",
-              "fallback_medium",
-              "ovos-persona-pipeline-plugin-low",
-              "fallback_low"
-        ]
-      }
-    }
-    ```
-- restart ovos
-- check logs to see persona loading, ensure there are no errors
-    ```bash
-    cat ~/.local/state/mycroft/skills.log | grep persona
-    ```
-- read the intents section below
-- 🎉
-  
----
-
-## ✨ Features
-
-- **🧑‍💻 Multiple Personas**: Manage a list of personas, each with its unique solvers.  
-- **🔄 Dynamic Switching**: Seamlessly switch between personas as needed.  
-- **💬 Conversational**: Let personas handle utterances directly for richer interaction.  
-- **🎨 Personalize**: Create your own personas with simple `.json` files.
-
----
-
-## 🛠️ Installation
+## Install
 
 ```bash
-pip install ovos-persona
+uv pip install --prerelease=allow ovos-persona
 ```
 
----
+The stable release on PyPI is older than these pages, so `--prerelease=allow` is necessary.
 
-## 🗣️ Persona Intents
+Run the command in the environment that runs OpenVoiceOS, then restart OpenVoiceOS.
+A persona does not need skills.
 
-The Persona Service supports a set of core voice intents to manage persona interactions seamlessly. These intents correspond to the **messagebus events** but are designed for **voice-based activation**.  
+The ChatGPT fallback skill (`skill-ovos-fallback-chatgpt`) pins an `ovos-workshop` version that `ovos-persona` does not accept.
+If you have that skill, remove it first. `ovos-persona` takes its place.
 
-These intents provide **out-of-the-box functionality** for controlling the Persona Service, ensuring smooth integration with the conversational pipeline and enhancing user experience.
+The install includes two plugins: `ovos-openai-plugin` for OpenAI-compatible chat servers, and
+`ovos-solver-failure-plugin`, which answers with a fixed no-answer line.
 
-### **List Personas**
+## Configuration
 
-**Example Utterances**:
-- "What personas are available?"
-- "Can you list the personas?"
-- "What personas can I use?"
+Add the stage IDs `ovos-persona-pipeline-plugin-high` and `ovos-persona-pipeline-plugin-low`
+to `intents.pipeline` in `mycroft.conf`.
+The entry point name of the plugin is `ovos-persona-pipeline-plugin`.
 
-### **Check Active Persona**
+This example is the default pipeline of the `ovos-config` prerelease with the two stages added.
+A `pipeline` list in your file replaces the default list.
+If you changed your pipeline, add only the two persona stages to your list.
 
-**Example Utterances**:
-
-- "Who am I talking to right now?"
-- "Is there an active persona?"
-- "Which persona is in use?"
-
-### **Activate a Persona**
-
-**Example Utterances**:
-- "Connect me to {persona}"  
-- "Enable {persona}"  
-- "Awaken the {persona} assistant"  
-- "Start a conversation with {persona}"  
-- "Let me chat with {persona}"  
-
-
-### **Single-Shot Persona Questions**
-
-Enables users to query a persona directly without entering an interactive session.  
-
-**Example Utterances**:
-- "Ask {persona} what they think about {utterance}"  
-- "What does {persona} say about {utterance}?"  
-- "Query {persona} for insights on {utterance}"  
-- "Ask {persona} for their perspective on {utterance}"  
-
-
-### **Stop Conversation**
-
-**Example Utterances**:
-- "Stop the interaction"  
-- "Terminate persona"  
-- "Deactivate the chatbot"  
-- "Go dormant"  
-- "Enough talking"  
-- "Shut up"  
-
----
-
-
-## 📖  Pipeline Configuration
-
-When a persona is active you have 2 options:
-- send all utterances to the persona and ignore all skills
-- let high confidence skills match before using persona
-
-Where to place `"ovos-persona-pipeline-plugin-high"` in your pipeline depends on the desired outcome
-
-Additionally, you have `"ovos-persona-pipeline-plugin-low"` to handle utterances even when a persona isnt explicitly active
-
-
-##### Option 1: send all utterances to active persona
-
-In this scenario the persona will most likely fail to perform actions like playing music, telling the time and setting alarms. 
-
-You will need to explicitly deactivate a persona to use that functionality, the persona has **full control** over the user utterances
-
-Add the persona pipeline to your mycroft.conf **before** the `_high` pipeline matchers
-
-> ⚠️ don't just copy paste, the `"..."` is a placeholder and invalid. adjust to your existing pipeline config
 ```json
 {
   "intents": {
-      "pipeline": [
-          "ovos-persona-pipeline-plugin-high",
-          "stop_high",
-          "converse",
-          "ocp_high",
-          "padatious_high",
-          "adapt_high",
-          "...",
-          "fallback_low"
+    "ovos-persona-pipeline-plugin": {
+      "handle_fallback": true,
+      "default_persona": "Remote Llama"
+    },
+    "pipeline": [
+      "ovos-stop-pipeline-plugin-high",
+      "ovos-converse-pipeline-plugin",
+      "ovos-ocp-pipeline-plugin-high",
+      "ovos-padatious-pipeline-plugin-high",
+      "ovos-adapt-pipeline-plugin-high",
+      "ovos-persona-pipeline-plugin-high",
+      "ovos-m2v-pipeline-high",
+      "ovos-ocp-pipeline-plugin-medium",
+      "ovos-fallback-pipeline-plugin-high",
+      "ovos-stop-pipeline-plugin-medium",
+      "ovos-padatious-pipeline-plugin-medium",
+      "ovos-adapt-pipeline-plugin-medium",
+      "ovos-fallback-pipeline-plugin-medium",
+      "ovos-persona-pipeline-plugin-low",
+      "ovos-fallback-pipeline-plugin-low"
     ]
   }
 }
 ```
 
-##### Option 2: let high confidence skills match before using persona
+`Remote Llama` is a persona that `ovos-openai-plugin` supplies.
+It sends each question to the public demo server `llama.smartgic.io`.
+To use your own server, [define a persona](docs/defining-personas.md).
 
-With this option you still allow skills to trigger even when a persona is active, not all answers are handled by the persona in this case
+With `handle_fallback` on and a loaded default persona, the `-low` stage takes the utterances that reach it,
+so the stages after it do not get them.
 
-Add the persona pipeline to your mycroft.conf **after** the `_high` pipeline matchers
+The plugin reads these keys from the section `intents.ovos-persona-pipeline-plugin`.
+When that section is absent or empty, it reads `intents.persona`.
 
-> ⚠️ don't just copy paste, the `"..."` is a placeholder and invalid. adjust to your existing pipeline config
-```json
-{
-  "intents": {
-      "pipeline": [
-          "stop_high",
-          "converse",
-          "ocp_high",
-          "padatious_high",
-          "adapt_high",
-          "ovos-persona-pipeline-plugin-high",
-          "ocp_medium",
-          "...",
-          "fallback_low"
-    ]
-  }
-}
+| Key | Default | Effect |
+| :--- | :--- | :--- |
+| `default_persona` | the first persona loaded | the persona for a question when no persona is named or active |
+| `handle_fallback` | `false` | the `-low` stage sends utterances to the default persona when no persona is active |
+| `personas_path` | `~/.config/ovos_persona` | the directory of your persona JSON files. Write a full path: `~` does not expand in this key ([#270](https://github.com/OpenVoiceOS/ovos-persona/issues/270)) |
+| `persona_blacklist` | `[]` | personas not to load: the file name without `.json`, or the entry point name of a plugin persona ([#271](https://github.com/OpenVoiceOS/ovos-persona/issues/271)) |
+| `ignore_plugin_personas` | `false` | load only the JSON files |
+| `min_intent_confidence` | `0.6` | the minimum score of a persona voice command in the `-high` stage |
+| `intent_cache` | `~/.local/share/mycroft/intent_cache` | the cache of the `padatious` matcher |
+
+The log of the service that runs the pipeline shows `Found persona` for each definition.
+It shows `Failed to load` for a persona that did not load.
+
+## Voice commands
+
+| You say | Result | It answers |
+| :--- | :--- | :--- |
+| "What personas are available" | lists the loaded personas | "Here are the available personas", then each name |
+| "Connect me to Remote Llama" | makes the persona active for your session | "Remote Llama has been activated." |
+| "Which persona is active" | names the active persona | "The active persona is Remote Llama" |
+| "Ask Remote Llama about the speed of light" | asks one question, and does not change the active persona | the answer of the persona |
+| "Deactivate the chatbot" | releases the active persona | "Remote Llama has been deactivated" |
+
+Each reply comes from a dialog file with several lines, and OVOS picks one.
+In other languages, for example: "quero falar com Remote Llama" (pt-PT),
+"laisse-moi parler avec Remote Llama" (fr-FR), "lass mich mit Remote Llama reden" (de-DE).
+See [voice commands and matching](docs/voice-commands.md) for all languages.
+
+## Python example
+
+This persona needs no server and no network.
+
+```python
+from ovos_bus_client.session import Session
+from ovos_persona import Persona
+
+persona = Persona("Offline", {"handlers": ["ovos-solver-failure-plugin"]})
+session = Session("demo", lang="en-US")
+messages = persona.get_messages("hello", session)
+print(persona.chat(messages, session))
 ```
 
-##### Extra Option: as fallback skill
+After the log lines, the script prints one of the lines of the failure plugin:
 
-You can configure ovos-persona to handle utterances when all skills fail even if a persona is not active, this is handled via `"ovos-persona-pipeline-plugin-low"`
-
-> ⚠️ don't just copy paste, the `"..."` is a placeholder and invalid. adjust to your existing pipeline config
-
-```json
-{
-  "intents": {
-      "persona": {
-        "handle_fallback":  true,
-        "default_persona": "Remote Llama"
-      },
-      "pipeline": [
-          "...",
-          "fallback_medium",
-          "ovos-persona-pipeline-plugin-low",
-          "fallback_low"
-    ]
-  }
-}
+```text
+404 brain not found
+please install a brain before asking me questions
+critical error, brain not available
 ```
 
-> ⚠️ `"ovos-persona-pipeline-plugin-low"` is meant to replace [ovos-skill-fallback-chatgpt](https://github.com/OpenVoiceOS/ovos-skill-fallback-chatgpt)
+## Documentation
 
----
+| Page | What you get there |
+| :--- | :--- |
+| [Defining personas](docs/defining-personas.md) | the persona JSON format, examples with and without a language model, plugin personas |
+| [Voice commands and matching](docs/voice-commands.md) | the pipeline stages, what each one matches, and the languages |
+| [Set up personas](docs/set-up-personas.md) | memory, a persona for each device, several personas on one server, the port of a solver plugin |
+| [Persona service](docs/persona-service.md) | `PersonaService`: loading, the default persona, bus messages, markup and memory |
+| [Persona class](docs/persona.md) | ask a persona from Python |
+| [Solvers](docs/solvers.md) | how a persona runs its plugins, and what a failure does |
+| [Memory](docs/memory.md) | the short-term memory and other memory plugins |
+| [HiveMind](docs/hivemind.md) | answer HiveMind satellites from a persona |
+| [Persona pipeline in the OVOS technical manual](https://openvoiceos.github.io/beta-technical-manual/persona-pipeline/) | pipeline strategies for a whole OVOS install |
 
-## 🔧 Creating a Persona
+## Related projects
 
-Personas are configured using JSON files. These can be:  
-1️⃣ Provided by **plugins** (e.g., [OpenAI plugin](https://github.com/OpenVoiceOS/ovos-openai-plugin/pull/12)).  
-2️⃣ Created as **user-defined JSON files** in `~/.config/ovos_persona`.  
+- [ovos-persona-server](https://github.com/OpenVoiceOS/ovos-persona-server): serves personas over HTTP.
+- [ovos-persona-marketplace](https://github.com/OpenVoiceOS/ovos-persona-marketplace): shares persona definitions.
+- [hivemind-persona-agent-plugin](https://github.com/JarbasHiveMind/hivemind-persona-agent-plugin): answers HiveMind satellites from a persona.
+- [ovos-openai-plugin](https://github.com/OpenVoiceOS/ovos-openai-plugin): chat plugin for OpenAI-compatible servers.
 
-Personas rely on [solver plugins](https://openvoiceos.github.io/ovos-technical-manual/solvers/), which attempt to answer queries in sequence until a response is found.  
+## Credits
 
-🛠️ **Example:** Using a local OpenAI-compatible server.  
-Save this in `~/.config/ovos_persona/llm.json`:  
-```json
-{
-  "name": "My Local LLM",
-  "solvers": [
-    "ovos-solver-openai-plugin"
-  ],
-  "ovos-solver-openai-plugin": {
-    "api_url": "https://llama.smartgic.io/v1",
-    "key": "sk-xxxx",
-    "persona": "helpful, creative, clever, and very friendly."
-  }
-}
-```
+Developed by [TigreGótico](https://tigregotico.pt) for
+[OpenVoiceOS](https://openvoiceos.org).
 
-> 💡 **Tip**: Personas don't have to use LLMs! Even without a GPU, you can leverage simpler solvers.  
+[![NGI0 Commons Fund](./ngi.png)](https://nlnet.nl/project/OpenVoiceOS)
 
-🛠️ **Example:** OldSchoolBot:  
-```json
-{
-  "name": "OldSchoolBot",
-  "solvers": [
-    "ovos-solver-wikipedia-plugin",
-    "ovos-solver-ddg-plugin",
-    "ovos-solver-plugin-wolfram-alpha",
-    "ovos-solver-wordnet-plugin",
-    "ovos-solver-rivescript-plugin",
-    "ovos-solver-failure-plugin"
-  ],
-  "ovos-solver-plugin-wolfram-alpha": {"appid": "Y7353-xxxxxx"}
-}
-```
-**Behavior**:
-- 🌐 Searches online (Wikipedia, Wolfram Alpha, etc.).  
-- 📖 Falls back to offline word lookups via WordNet.  
-- 🤖 Uses local chatbot (RiveScript) for chitchat.  
-- ❌ The "failure" solver ensures errors are gracefully handled and we always get a response.
+This project was funded through the [NGI0 Commons Fund](https://nlnet.nl/commonsfund),
+a fund established by [NLnet](https://nlnet.nl) with financial support from the
+European Commission's [Next Generation Internet](https://ngi.eu) programme, under
+the aegis of [DG Communications Networks, Content and Technology](https://commission.europa.eu/about-european-commission/departments-and-executive-agencies/communications-networks-content-and-technology_en)
+under grant agreement No [101135429](https://cordis.europa.eu/project/id/101135429).
 
----
+## License
 
-## 📡 HiveMind Integration
-
-This project includes a native [hivemind-plugin-manager](https://github.com/JarbasHiveMind/hivemind-plugin-manager) integration, providing seamless interoperability with the HiveMind ecosystem.
-
-- **Agent Protocol**: Provides `hivemind-persona-agent-plugin` allowing to connect satellites directly to a persona
-  
-
----
-
-
-## 🤝 Contributing
-
-Got ideas or found bugs?  
-Submit an issue or create a pull request to help us improve! 🌟  
+[Apache 2.0](LICENSE).
